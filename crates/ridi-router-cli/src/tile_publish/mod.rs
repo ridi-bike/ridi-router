@@ -23,6 +23,7 @@ use layout::{build_chunks, PublishedTile, Release, TileIndex, INDEX_KEY, INDEX_V
 pub use sigv4::Credentials;
 pub use store::{DirStore, ObjectStore, PutOptions, S3Store};
 
+/// Concurrent requests to the store; override with RIDI_PUBLISH_THREADS (requests are latency bound).
 const UPLOAD_THREADS: usize = 16;
 
 const IMMUTABLE: PutOptions = PutOptions {
@@ -309,8 +310,16 @@ fn verify_tiles(input_dir: &Path, manifest: &TileManifest) -> Result<()> {
 
 fn upload_pool() -> Result<rayon::ThreadPool> {
     Ok(rayon::ThreadPoolBuilder::new()
-        .num_threads(UPLOAD_THREADS)
+        .num_threads(upload_threads())
         .build()?)
+}
+
+fn upload_threads() -> usize {
+    std::env::var("RIDI_PUBLISH_THREADS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .filter(|&threads| threads > 0)
+        .unwrap_or(UPLOAD_THREADS)
 }
 
 fn report_progress(counter: &AtomicUsize, total: usize, verb: &str) {
