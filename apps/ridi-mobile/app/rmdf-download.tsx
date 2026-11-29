@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ridiMapStyle } from '@/map/ridiMapStyle';
+import { BASEMAP_BORDERS_AND_LABELS_LAYER_ID, ridiMapStyle } from '@/map/ridiMapStyle';
 import { CELLULAR_WARNING } from '@/rmdf/constants';
 import { isCellularConnection } from '@/rmdf/downloads';
 import { loadRmdfChunk, loadRmdfRelease } from '@/rmdf/manifest';
@@ -321,12 +321,20 @@ export default function RmdfDownloadScreen() {
         {cameraCenter ? <Camera initialViewState={{ center: cameraCenter, zoom: INITIAL_ZOOM }} /> : null}
         {release ? (
           <>
+            {/* Fills and grid go under the basemap's country borders and place labels so those stay
+                readable at every zoom (#127). */}
             <GeoJSONSource id="rmdf-tile-states" data={tileGeoJson as never}>
-              <Layer id="rmdf-tile-state-fills" type="fill" style={tileFillStyle as never} />
+              <Layer id="rmdf-tile-state-fills" type="fill" beforeId={BASEMAP_BORDERS_AND_LABELS_LAYER_ID} style={tileFillStyle as never} />
             </GeoJSONSource>
             <GeoJSONSource id="rmdf-grid" data={gridGeoJson as never}>
-              <Layer id="rmdf-grid-lines" type="line" filter={SOLID_GRID_FILTER as never} style={gridLineStyle as never} />
-              <Layer id="rmdf-grid-partly-selected" type="line" filter={PARTLY_SELECTED_FILTER as never} style={partlySelectedLineStyle as never} />
+              <Layer id="rmdf-grid-lines" type="line" beforeId={BASEMAP_BORDERS_AND_LABELS_LAYER_ID} filter={SOLID_GRID_FILTER as never} style={gridLineStyle as never} />
+              <Layer
+                id="rmdf-grid-partly-selected"
+                type="line"
+                beforeId={BASEMAP_BORDERS_AND_LABELS_LAYER_ID}
+                filter={PARTLY_SELECTED_FILTER as never}
+                style={partlySelectedLineStyle as never}
+              />
             </GeoJSONSource>
             <GeoJSONSource id="rmdf-grid-labels" data={labelGeoJson as never}>
               <Layer id="rmdf-grid-label-text" type="symbol" style={labelStyle as never} />
