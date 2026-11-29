@@ -19,8 +19,6 @@ type DownloadQueueItem = {
   tile: DownloadTile;
 };
 
-type QueueRowEntry = [string, ReturnType<Store['getRow']>];
-
 function nowIso(): string {
   return new Date().toISOString();
 }
@@ -57,6 +55,13 @@ export class RmdfDownloadManager {
   private lastNotificationAt = 0;
   private notificationId: string | null = null;
   private hydrated = false;
+  /**
+   * Filenames waiting to download, in queue order; `pendingHead` is the next one. Taking a tile
+   * from the store instead meant scanning (and copying) the whole queue for every tile, so a large
+   * selection spent most of its time picking the next tile rather than downloading it (#125).
+   */
+  private pending: string[] = [];
+  private pendingHead = 0;
 
   constructor(private readonly localStore: Store) {}
 
@@ -84,6 +89,8 @@ export class RmdfDownloadManager {
       for (const tile of newTiles) {
         queueRmdfManifestTile(store, tile, store.getRowCount(RMDF_DOWNLOAD_QUEUE_TABLE), queuedAt);
       }
+      // Priorities only grow, so new tiles go to the back of the line.
+      for (const tile of newTiles) this.pending.push(tile.filename);
       store.delValue('rmdf_download_last_summary');
     });
 
@@ -130,6 +137,7 @@ export class RmdfDownloadManager {
     const store = this.localStore;
     if (this.processing) return;
     this.processing = true;
+    this.loadPending();
 
     try {
       const workers = Array.from({ length: RMDF_DOWNLOAD_CONCURRENCY }, () => this.worker());
@@ -142,6 +150,20 @@ export class RmdfDownloadManager {
         await this.finishNotification();
       }
     }
+    // Tiles enqueued after the workers ran dry but before `processing` was cleared.
+    if (this.pendingHead < this.pending.length) void this.processQueuedDownloads();
+  }
+
+  /** Queued rows in queue order: the one full scan of the queue per processing run. */
+  private loadPending() {
+    const store = this.localStore;
+    const rows = store.getRowIds(RMDF_DOWNLOAD_QUEUE_TABLE).flatMap((rowId) => {
+      const row = store.getRow(RMDF_DOWNLOAD_QUEUE_TABLE, rowId);
+      return row.state === 'queued' ? [row] : [];
+    });
+    rows.sort(compareQueueRows);
+    this.pending = rows.map((row) => String(row.filename ?? row.tile_id ?? ''));
+    this.pendingHead = 0;
   }
 
   private async worker() {
@@ -197,21 +219,24 @@ export class RmdfDownloadManager {
     }
   }
 
-  /** The queued row first in line (lowest priority, then oldest); one pass, no sorting. */
+  /**
+   * The next pending tile whose queue row is still waiting. Rows removed (or re-queued, which
+   * leaves a second entry) since they were listed are skipped.
+   */
   private takeNextQueuedItem(): DownloadQueueItem | null {
     const store = this.localStore;
-    for (;;) {
-      let next: QueueRowEntry | null = null;
-      for (const entry of Object.entries(store.getTable(RMDF_DOWNLOAD_QUEUE_TABLE))) {
-        if (entry[1].state !== 'queued') continue;
-        if (!next || compareQueueRows(entry[1], next[1]) < 0) next = entry;
-      }
-      if (!next) return null;
-      const tile = downloadTileFromRows(store, next[1]);
+    while (this.pendingHead < this.pending.length) {
+      const filename = this.pending[this.pendingHead++];
+      const rowId = getRmdfDownloadQueueRowId(filename);
+      if (store.getCell(RMDF_DOWNLOAD_QUEUE_TABLE, rowId, 'state') !== 'queued') continue;
+      const tile = downloadTileFromRows(store, store.getRow(RMDF_DOWNLOAD_QUEUE_TABLE, rowId));
       if (tile) return { tile };
       // Queued before tiles carried release metadata; it cannot be downloaded.
-      store.delRow(RMDF_DOWNLOAD_QUEUE_TABLE, next[0]);
+      store.delRow(RMDF_DOWNLOAD_QUEUE_TABLE, rowId);
     }
+    this.pending = [];
+    this.pendingHead = 0;
+    return null;
   }
 
   /** Downloads into a temp file, checks its size and trailing checksum, then swaps it in. */

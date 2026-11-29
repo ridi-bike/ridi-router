@@ -8,7 +8,10 @@ export const RMDF_DIRECTORY_NAME = 'rmdf';
 // Written by the app from the installed tiles; this is what the native router opens.
 export const RMDF_MANIFEST_FILENAME = 'manifest.json';
 export const RMDF_RELEASE_CACHE_DIRECTORY_NAME = 'rmdf-release';
-export const RMDF_DOWNLOAD_CONCURRENCY = 3;
+// Tiles are ~100 KB and each request waits ~0.3 s for R2 to start sending, so throughput is set by
+// requests in flight, not bandwidth. Android's OkHttp runs at most 5 per host; the extra workers
+// keep those 5 busy while finished tiles are verified and moved into place (#125).
+export const RMDF_DOWNLOAD_CONCURRENCY = 8;
 export const RMDF_BACKGROUND_TASK_NAME = 'ridi-rmdf-download-task';
 export const RMDF_NOTIFICATION_CHANNEL_ID = 'rmdf-downloads';
 export const RMDF_NOTIFICATION_IDENTIFIER = 'rmdf-downloads-active';
