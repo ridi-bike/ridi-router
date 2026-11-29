@@ -18,6 +18,7 @@ import { routeRowToNormalized } from '@/routes/persistence';
 import { MISSING_FINISH_TILE_WARNING, MISSING_START_TILE_WARNING, MISSING_TILE_WARNING, validateDownloadedTileCoverage } from '@/routes/tileCoverage';
 import type { NormalizedRoute, RouteDraft, RouteFeatureKind, RoutePoint } from '@/routes/types';
 import { useRouteGeneration } from '@/routes/RouteGenerationProvider';
+import { useRmdfDownloadBannerInset } from '@/rmdf/RmdfDownloadProvider';
 import { useRmdfInstalledTiles, useSyncedPlan, useSyncedRoutesForPlan } from '@/tinybase/hooks';
 
 configureMapLibreLogs();
@@ -52,6 +53,8 @@ type FeatureLike = {
 
 const DETAIL_FIELD_ORDER = ['name', 'name:en', 'kind', 'kind_detail', 'amenity', 'tourism', 'shop', 'cuisine', 'sport', 'religion', 'population', 'capital', 'wikidata', 'wikipedia'] as const;
 const GPX_EXPORT_DIRECTORY = 'ridi-routes/gpx/';
+const TOP_DRAWER_PADDING_TOP = 56;
+const TOP_DRAWER_HIDDEN_OFFSET = 360;
 
 function stringValue(value: unknown): string | undefined {
   if (typeof value === 'string' && value.trim().length > 0) return value;
@@ -193,12 +196,17 @@ export default function RideScreen() {
   const cameraRef = useRef<CameraRef>(null);
   const mapRef = useRef<MapRef>(null);
   const [bottomDrawerTranslateY] = useState(() => new Animated.Value(360));
-  const [topDrawerTranslateY] = useState(() => new Animated.Value(-360));
+  const [topDrawerTranslateY] = useState(() => new Animated.Value(-TOP_DRAWER_HIDDEN_OFFSET));
   const [mode, setMode] = useState<MapRouteMode>({ kind: 'idle' });
   const [userLocation, setUserLocation] = useState<UserLocation | null>(null);
   const manifestTiles = useRmdfInstalledTiles();
   const downloadedTileIds = useMemo(() => new Set(manifestTiles.map((tile) => tile.filename)), [manifestTiles]);
   const routeGeneration = useRouteGeneration();
+  // The top drawer's content normally starts 56px down (pt-14). While the download banner is
+  // showing, push it below the banner and hide the drawer that much further up (#130).
+  const downloadBannerInset = useRmdfDownloadBannerInset();
+  const topDrawerPaddingTop = Math.max(TOP_DRAWER_PADDING_TOP, downloadBannerInset + 12);
+  const topDrawerHiddenY = -TOP_DRAWER_HIDDEN_OFFSET - (topDrawerPaddingTop - TOP_DRAWER_PADDING_TOP);
   const selectedPlan = useSyncedPlan(routeGeneration.selectedPlanId);
   const selectedRouteRows = useSyncedRoutesForPlan(routeGeneration.selectedPlanId);
   const selectedRoutes = useMemo(() => selectedRouteRows.map(routeRowToNormalized), [selectedRouteRows]);
@@ -221,8 +229,8 @@ export default function RideScreen() {
     const showBottom = mode.kind === 'point_selected';
     Animated.timing(bottomDrawerTranslateY, { duration: 220, toValue: showBottom ? 0 : 360, useNativeDriver: true }).start();
     const showTop = mode.kind === 'planning' || mode.kind === 'generating' || mode.kind === 'route_review' || !!routeGeneration.selectedPlanId;
-    Animated.timing(topDrawerTranslateY, { duration: 220, toValue: showTop ? 0 : -360, useNativeDriver: true }).start();
-  }, [bottomDrawerTranslateY, mode, routeGeneration.selectedPlanId, topDrawerTranslateY]);
+    Animated.timing(topDrawerTranslateY, { duration: 220, toValue: showTop ? 0 : topDrawerHiddenY, useNativeDriver: true }).start();
+  }, [bottomDrawerTranslateY, mode, routeGeneration.selectedPlanId, topDrawerHiddenY, topDrawerTranslateY]);
 
   // Until a GPS fix arrives, start over the downloaded routing data rather than a fixed city.
   // Set once the map has been centered (on the tiles or the GPS fix); after that it stays put.
@@ -400,7 +408,7 @@ export default function RideScreen() {
         {selectedPoint && !visualFinish ? <Marker anchor="bottom" id="selected-point" lngLat={[selectedPoint.longitude, selectedPoint.latitude]}><View className="items-center"><View className="h-10 w-10 items-center justify-center rounded-full border-2 border-white bg-red-500 shadow-lg"><View className="h-3 w-3 rounded-full bg-neutral-900" /></View><View style={styles.pinTip} /></View></Marker> : null}
       </Map>
 
-      <Animated.View pointerEvents={mode.kind === 'planning' || mode.kind === 'generating' || selectedPlan ? 'auto' : 'none'} className="absolute left-3 right-3 top-0 rounded-b-[28px] border border-border bg-card px-5 pb-5 pt-14 shadow-2xl" style={{ transform: [{ translateY: topDrawerTranslateY }] }}>
+      <Animated.View pointerEvents={mode.kind === 'planning' || mode.kind === 'generating' || selectedPlan ? 'auto' : 'none'} className="absolute left-3 right-3 top-0 rounded-b-[28px] border border-border bg-card px-5 pb-5 shadow-2xl" style={{ paddingTop: topDrawerPaddingTop, transform: [{ translateY: topDrawerTranslateY }] }}>
         {selectedPlan ? (
           <View>
             <View className="flex-row items-start justify-between gap-3">
