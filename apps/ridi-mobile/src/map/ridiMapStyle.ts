@@ -22,6 +22,14 @@ export const INTERACTIVE_MAP_LAYER_IDS = [
   "country_names",
 ] as const;
 
+const COUNTRY_BOUNDARY_CASING_LAYER_ID = "country_boundaries_casing";
+
+/**
+ * App overlays (tile grids, fills) that must not hide country borders and place labels go below this
+ * basemap layer: pass it as the overlay layer's `beforeId`.
+ */
+export const BASEMAP_BORDERS_AND_LABELS_LAYER_ID = COUNTRY_BOUNDARY_CASING_LAYER_ID;
+
 export const ridiMapStyle: MapProps["mapStyle"] = {
   version: 8,
   name: "Ridi",
@@ -327,16 +335,31 @@ export const ridiMapStyle: MapProps["mapStyle"] = {
         "line-dasharray": [6, 4],
       },
     },
+    // Country borders are drawn solid over a light casing so they stand out from forest and landuse at
+    // every zoom. A thin grey dashed line disappeared once zoomed in (#127).
+    {
+      id: COUNTRY_BOUNDARY_CASING_LAYER_ID,
+      type: "line",
+      source: SOURCE_ID,
+      "source-layer": SOURCE_LAYER.boundaries,
+      filter: ["==", ["get", "kind"], "country"],
+      layout: { "line-join": "round", "line-cap": "round" },
+      paint: {
+        "line-color": "#F3E7CF",
+        "line-opacity": 0.85,
+        "line-width": ["interpolate", ["linear"], ["zoom"], 2, 2.5, 8, 4.5, 14, 7],
+      },
+    },
     {
       id: "country_boundaries",
       type: "line",
       source: SOURCE_ID,
       "source-layer": SOURCE_LAYER.boundaries,
       filter: ["==", ["get", "kind"], "country"],
+      layout: { "line-join": "round", "line-cap": "round" },
       paint: {
-        "line-color": "#8F8F8F",
-        "line-width": 1.2,
-        "line-dasharray": [4, 2],
+        "line-color": "#6B3E75",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 2, 1, 8, 1.8, 14, 3],
       },
     },
     {
