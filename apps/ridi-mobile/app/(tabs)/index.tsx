@@ -2,8 +2,9 @@ import { Camera, GeoJSONSource, Images, Layer, Map, Marker, type CameraRef, type
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Location from 'expo-location';
 import * as Sharing from 'expo-sharing';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, FlatList, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, BackHandler, FlatList, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { configureMapLibreLogs } from '@/map/mapLibreLogs';
@@ -329,6 +330,32 @@ export default function RideScreen() {
     routeGeneration.setDraft({ rulePresetId: DEFAULT_ROUTE_RULE_PRESET_ID });
     setMode({ kind: 'idle' });
   };
+
+  // Android hardware back unwinds the screen's own states before leaving the app (#131):
+  // route review -> idle, planning -> idle, selected point -> idle. While a route is
+  // generating back is swallowed so the app is not closed mid-generation. Only from the
+  // idle map does back fall through to the navigator, which exits from the root screen.
+  // Android hardware back unwinds this screen's own states, innermost first, before the
+  // navigator gets it (#131): selected point drawer -> closed, route review (trip view with
+  // route cards) -> closed, planning -> cancelled. Swallowed while a route is generating so the
+  // app isn't closed mid-generation. Only from the plain map does back fall through and exit.
+  useFocusEffect(useCallback(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (routeGeneration.isGenerating || mode.kind === 'generating') return true;
+      if (mode.kind === 'point_selected') {
+        setMode({ kind: 'idle' });
+        return true;
+      }
+      if (routeGeneration.selectedPlanId || mode.kind === 'planning' || mode.kind === 'route_review') {
+        routeGeneration.closeSelectedPlan();
+        routeGeneration.setDraft({ rulePresetId: DEFAULT_ROUTE_RULE_PRESET_ID });
+        setMode({ kind: 'idle' });
+        return true;
+      }
+      return false;
+    });
+    return () => subscription.remove();
+  }, [mode.kind, routeGeneration]));
 
   const downloadGpx = async (route: NormalizedRoute) => {
     if (!selectedPlan || !FileSystem.documentDirectory) return;
