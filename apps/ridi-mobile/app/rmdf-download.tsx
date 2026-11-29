@@ -16,13 +16,14 @@ import {
   boundsIntersect,
   boxesToGeoJson,
   boxLabelsToGeoJson,
-  buildCellBoxes,
+  buildCellGrid,
   buildChunkBoxes,
-  buildTileBoxes,
+  buildTileGrid,
   cellIdAt,
   chunkAt,
   chunkDrawBounds,
   chunkIdForTile,
+  countLocalTiles,
   formatBytes,
   gridLevelForZoom,
   releaseCenter,
@@ -174,12 +175,18 @@ export default function RmdfDownloadScreen() {
 
   const tileState = useMemo(() => ({ rows, queuedIds, downloadingIds }), [rows, queuedIds, downloadingIds]);
 
+  // Grid geometry follows the view; local counts follow the rows. Rebuilding the geometry walked
+  // every tile of the loaded chunks on each download progress update (#126).
+  const grid = useMemo(() => {
+    if (!release || level === 'chunk' || !view) return null;
+    return level === 'cell' ? buildCellGrid(release, loadedTiles.values(), view.bounds) : buildTileGrid(loadedTiles.values(), view.bounds);
+  }, [release, level, view, loadedTiles]);
+
   const boxes = useMemo(() => {
     if (!release) return [];
-    if (level === 'chunk' || !view) return buildChunkBoxes(release, tileState);
-    const tiles = [...loadedTiles.values()];
-    return level === 'cell' ? buildCellBoxes(release, tiles, tileState, view.bounds) : buildTileBoxes(tiles, tileState, view.bounds);
-  }, [release, level, view, loadedTiles, tileState]);
+    if (!grid) return buildChunkBoxes(release, tileState);
+    return countLocalTiles(grid, release, loadedTiles, tileState);
+  }, [release, grid, loadedTiles, tileState]);
 
   const gridGeoJson = useMemo(() => boxesToGeoJson(boxes), [boxes]);
   const labelGeoJson = useMemo(() => boxLabelsToGeoJson(boxes), [boxes]);
@@ -205,10 +212,16 @@ export default function RmdfDownloadScreen() {
     };
   }, [rows, loadedTiles, queuedIds, downloadingIds]);
 
-  const outdatedTiles = useMemo(
-    () => [...loadedTiles.values()].filter((tile) => tileStatus(tile, rows[tile.filename], queuedIds, downloadingIds) === 'outdated'),
-    [loadedTiles, rows, queuedIds, downloadingIds]
-  );
+  // Only installed tiles can be outdated, so walk the rows rather than every loaded release tile.
+  const outdatedTiles = useMemo(() => {
+    const outdated: RmdfManifestTile[] = [];
+    for (const [filename, row] of Object.entries(rows)) {
+      if (!row.installed_checksum) continue;
+      const tile = loadedTiles.get(filename);
+      if (tile && tileStatus(tile, row, queuedIds, downloadingIds) === 'outdated') outdated.push(tile);
+    }
+    return outdated;
+  }, [loadedTiles, rows, queuedIds, downloadingIds]);
 
   const installed = useMemo(() => {
     let count = 0;

@@ -1,10 +1,11 @@
-import { useMemo } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { useCell, useRow, useStore, useTable, useValue } from 'tinybase/ui-react';
 
 import { ROUTE_PLANS_TABLE, ROUTES_TABLE, typedPlanRow, typedRouteRow } from '@/routes/persistence';
 import type { RoutePlanRow, RouteRow } from '@/routes/types';
 import { rowInstalledTileMeta } from './local/rmdfTiles';
 import type { RmdfManifestTile } from '@/rmdf/types';
+import { getThrottledTable } from './throttledTable';
 import { LOCAL_STORE_ID, RMDF_DOWNLOAD_QUEUE_TABLE, RMDF_TILES_TABLE, SYNCED_STORE_ID } from './ids';
 
 export function useLocalStore() {
@@ -39,12 +40,22 @@ export function useRmdfTile(tileId: string) {
   return useRow(RMDF_TILES_TABLE, tileId, LOCAL_STORE_ID);
 }
 
+/**
+ * A local table that re-renders at most every TABLE_RENDER_INTERVAL_MS. The RMDF tables change
+ * several times per downloaded tile, and their readers rebuild map data from the whole table.
+ */
+function useThrottledLocalTable(tableId: string) {
+  const store = useLocalStore();
+  const source = useMemo(() => getThrottledTable(store, tableId), [store, tableId]);
+  return useSyncExternalStore(source.subscribe, source.getSnapshot);
+}
+
 export function useRmdfTileTable() {
-  return useTable(RMDF_TILES_TABLE, LOCAL_STORE_ID);
+  return useThrottledLocalTable(RMDF_TILES_TABLE);
 }
 
 export function useRmdfQueueTable() {
-  return useTable(RMDF_DOWNLOAD_QUEUE_TABLE, LOCAL_STORE_ID);
+  return useThrottledLocalTable(RMDF_DOWNLOAD_QUEUE_TABLE);
 }
 
 export function useSyncedPlans(): RoutePlanRow[] {
