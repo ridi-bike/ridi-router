@@ -205,6 +205,23 @@ pub(crate) fn tiles_for_point(lat: f64, lon: f64, ts: f32, out: &mut Vec<u32>) {
     }
 }
 
+/// Whether the point lies in the tile's bounds buffered by 0.005 deg, with the same maths as
+/// `tiles_for_point` (true exactly when `tiles_for_point` lists this tile).
+#[inline]
+pub(crate) fn in_buffered_bounds(col: u16, row: u16, ts: f32, lat: f64, lon: f64) -> bool {
+    let lon_min = (col as f32 * ts) - 180.0;
+    let lat_min = (row as f32 * ts) - 90.0;
+    let (lon_lo, lon_hi) = (
+        (lon_min - TILE_BUFFER_DEG).max(-180.0),
+        (lon_min + ts + TILE_BUFFER_DEG).min(180.0),
+    );
+    let (lat_lo, lat_hi) = (
+        (lat_min - TILE_BUFFER_DEG).max(-90.0),
+        (lat_min + ts + TILE_BUFFER_DEG).min(90.0),
+    );
+    lon >= lon_lo as f64 && lon <= lon_hi as f64 && lat >= lat_lo as f64 && lat <= lat_hi as f64
+}
+
 fn tile_is_owned(core: Option<[f64; 4]>, ts: f32, col: u16, row: u16) -> bool {
     let Some([lon_min, lat_min, lon_max, lat_max]) = core else {
         return true;
@@ -244,7 +261,47 @@ pub fn run(input: &LocalStageInput<'_>, phase: &mut dyn FnMut(&str)) -> Result<L
         })
         .flatten_iter()
         .collect();
+    // A tile keeps a segment only when it holds both nodes. A segment crossing a tile edge
+    // whose nodes are each farther than the buffer from it would then be in no tile at all, so
+    // each node also goes into the tiles of its neighbours along the way. Without this the
+    // graph depended on the tile size (Latvia: 118 segments lost at 0.1 deg, 11 at 1 deg).
+    node_pairs.par_extend(
+        (0..ways.len())
+            .into_par_iter()
+            .map_init(
+                || (Vec::new(), Vec::new(), Vec::new()),
+                |(prev_tiles, cur_tiles, acc): &mut (Vec<u32>, Vec<u32>, Vec<(u32, u32)>), w| {
+                    acc.clear();
+                    let mut prev: Option<u32> = None;
+                    for &n in ways.refs_of(w) {
+                        if n == u32::MAX || !nodes.present(n as usize) {
+                            prev = None;
+                            continue;
+                        }
+                        let (lat, lon) = nodes.lat_lon(n as usize);
+                        tiles_for_point(lat, lon, ts, cur_tiles);
+                        if let Some(p) = prev {
+                            for &t in prev_tiles.iter() {
+                                if !cur_tiles.contains(&t) {
+                                    acc.push((t, n));
+                                }
+                            }
+                            for &t in cur_tiles.iter() {
+                                if !prev_tiles.contains(&t) {
+                                    acc.push((t, p));
+                                }
+                            }
+                        }
+                        prev = Some(n);
+                        std::mem::swap(prev_tiles, cur_tiles);
+                    }
+                    acc.clone()
+                },
+            )
+            .flatten_iter(),
+    );
     node_pairs.par_sort_unstable();
+    node_pairs.dedup();
 
     let mut way_pairs: Vec<(u32, u32)> = (0..ways.len())
         .into_par_iter()

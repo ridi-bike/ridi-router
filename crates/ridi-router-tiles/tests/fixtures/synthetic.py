@@ -11,6 +11,8 @@ Scenarios (each at its own place around 10 E / 50 N, tile size 0.1):
   3. military closed way with a road through it
   4. turn restriction whose via node lies only in the buffer of the from/to ways' tile
   5. road nodes exactly on residential (0.0024) and military (0.0012) cell edges
+  6. long segments crossing a tile edge (lon 10.2, lat 50.1) with both nodes farther than the
+     0.005 tile buffer from it: in no tile before the fix, so the graph depended on tile size
 """
 
 import sys
@@ -96,6 +98,10 @@ relation(
 
 # 5. nodes on cell edges of the global grids (-180/-90 origin)
 road([(50.004, 10.0008), (50.0064, 10.0008), (50.0064, 10.0032), (50.0076, 10.0044)], name="Edge Lane")
+
+# 6. segments crossing tile edges with both nodes beyond the buffer (0.008 each side)
+road([(50.030, 10.180), (50.030, 10.192), (50.030, 10.208), (50.030, 10.220)], highway="track", name="Long Edge East")
+road([(50.080, 10.250), (50.092, 10.250), (50.108, 10.250), (50.120, 10.250)], highway="track", name="Long Edge North")
 
 out = sys.stdout
 out.write('<?xml version="1.0" encoding="UTF-8"?>\n<osm version="0.6" generator="synthetic.py">\n')

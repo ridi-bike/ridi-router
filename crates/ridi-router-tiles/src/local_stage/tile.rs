@@ -145,17 +145,27 @@ pub(crate) fn build_tile(
         );
         let direction = way_tags.direction();
         let start = graph.lines.len() as u32;
-        let mut prev = graph.local_of_global(refs[0]);
+        // Nodes outside the buffered bounds are here only as the far end of a line that crosses
+        // the tile edge (see `run`); a line between two of them belongs to other tiles.
+        let inside = |global: u32| {
+            let (lat, lon) = nodes.lat_lon(global as usize);
+            super::in_buffered_bounds(tile_id.col, tile_id.row, tile_size_degrees, lat, lon)
+        };
+        let mut prev_global = refs[0];
+        let mut prev = graph.local_of_global(prev_global);
         for &r in &refs[1..] {
             let cur = graph.local_of_global(r);
             if let (Some(a), Some(b)) = (prev, cur) {
-                graph.lines.push(LocalLine {
-                    from: a,
-                    to: b,
-                    direction,
-                    tag_set: tag_set_id.tag_set_idx,
-                });
+                if inside(prev_global) || inside(r) {
+                    graph.lines.push(LocalLine {
+                        from: a,
+                        to: b,
+                        direction,
+                        tag_set: tag_set_id.tag_set_idx,
+                    });
+                }
             }
+            prev_global = r;
             prev = cur;
         }
         let end = graph.lines.len() as u32;
