@@ -1,5 +1,6 @@
+import { router, usePathname } from 'expo-router';
 import { useEffect, useMemo, type PropsWithChildren } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { installRmdfNotificationHandlers } from './downloads';
@@ -46,11 +47,18 @@ export function useRmdfDownloads() {
 function GlobalDownloadIndicator() {
   const insets = useSafeAreaInsets();
   const downloads = useRmdfDownloads();
+  const pathname = usePathname();
   if (!downloads.active) return null;
 
+  const openDownloads = () => {
+    if (pathname !== '/rmdf-download') router.push('/rmdf-download' as never);
+  };
+
   return (
-    <View
-      pointerEvents="none"
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Downloading map data. Open downloads."
+      onPress={openDownloads}
       className="absolute left-3 right-3 z-50 rounded-2xl border border-primary/40 bg-card/95 px-4 py-3 shadow-lg"
       style={{ top: insets.top + 8 }}
     >
@@ -58,6 +66,6 @@ function GlobalDownloadIndicator() {
       <Text className="text-muted text-xs">
         {downloads.remainingCount} tiles remaining · {formatBytes(downloads.remainingBytes)}
       </Text>
-    </View>
+    </Pressable>
   );
 }
