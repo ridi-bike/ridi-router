@@ -48,17 +48,14 @@ function GlobalDownloadIndicator() {
   const insets = useSafeAreaInsets();
   const downloads = useRmdfDownloads();
   const pathname = usePathname();
-  if (!downloads.active) return null;
-
-  const openDownloads = () => {
-    if (pathname !== '/rmdf-download') router.push('/rmdf-download' as never);
-  };
+  // The downloads screen shows its own progress line, so the banner is redundant there.
+  if (!downloads.active || pathname === '/rmdf-download') return null;
 
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="Downloading map data. Open downloads."
-      onPress={openDownloads}
+      onPress={() => router.push('/rmdf-download' as never)}
       className="absolute left-3 right-3 z-50 rounded-2xl border border-primary/40 bg-card/95 px-4 py-3 shadow-lg"
       style={{ top: insets.top + 8 }}
     >
