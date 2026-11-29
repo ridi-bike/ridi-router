@@ -182,15 +182,36 @@ fn decode(name: &str, bytes: &[u8], tile_size: f32, issues: &mut Issues) -> Resu
         rule_refs,
     } = raw;
 
-    // Generator invariants: every point lies in the tile bounds grown by the tile buffer (clamped
-    // to the world), and no line crosses the antimeridian (OSM splits ways there).
+    // Generator invariants: every line has an end in the tile bounds grown by the tile buffer
+    // (clamped to the world); a point outside them is only the far end of such a line (so a line
+    // crossing the tile edge is in the tiles of both its ends); no line crosses the antimeridian
+    // (OSM splits ways there).
     {
         let b = &h.tile_bounds;
         let buf = TILE_BUFFER_DEG + 1e-5;
         let (la0, la1) = ((b.lat_min - buf).max(-90.0), (b.lat_max + buf).min(90.0));
         let (lo0, lo1) = ((b.lon_min - buf).max(-180.0), (b.lon_max + buf).min(180.0));
+        let inside = |lat: f32, lon: f32| lat >= la0 && lat <= la1 && lon >= lo0 && lon <= lo1;
+        let mut far_ends = HashSet::new();
+        for l in &lines {
+            match (
+                inside(l.point_a_lat, l.point_a_lon),
+                inside(l.point_b_lat, l.point_b_lon),
+            ) {
+                (true, true) => {}
+                (true, false) => {
+                    far_ends.insert(l.point_b_osm_id);
+                }
+                (false, true) => {
+                    far_ends.insert(l.point_a_osm_id);
+                }
+                (false, false) => issues.add("line_outside_buffered_bounds", || {
+                    format!("{name}: line {}->{}", l.point_a_osm_id, l.point_b_osm_id)
+                }),
+            }
+        }
         for p in &points {
-            if !(p.lat >= la0 && p.lat <= la1 && p.lon >= lo0 && p.lon <= lo1) {
+            if !inside(p.lat, p.lon) && !far_ends.contains(&p.osm_id) {
                 issues.add("point_outside_buffered_bounds", || {
                     format!("{name}: point {} at ({}, {})", p.osm_id, p.lat, p.lon)
                 });
@@ -1432,4 +1453,134 @@ pub fn digest_dir(dir: &Path) -> Result<DirDigest> {
         issue_examples,
         totals,
     })
+}
+
+/// The road graph of a tile directory with tiles merged: every point once (with the union of
+/// its incident lines over all tile copies), every line and rule once. It does not depend on
+/// the tile size, so two directories of one input at different sizes must be identical.
+struct Graph {
+    points: HashMap<u64, ((f32, f32), HashSet<LineKey>)>,
+    lines: HashSet<LineKey>,
+    rules: HashSet<RuleKey>,
+}
+
+fn load_graph(dir: &Path) -> Result<Graph> {
+    let side = list_tiles(dir)?;
+    let tile_size = std::fs::read(dir.join("manifest.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<TileManifest>(&b).ok())
+        .map(|m| m.tile_size_degrees)
+        .unwrap_or(0.1);
+    let models: Vec<Model> = side
+        .files
+        .par_iter()
+        .map(|f| {
+            let loaded = load(dir, f, tile_size, 0);
+            if loaded.fatal {
+                anyhow::bail!("{f}: undecodable tile");
+            }
+            Ok(loaded.model)
+        })
+        .collect::<Result<Vec<_>>>()?
+        .into_iter()
+        .flatten()
+        .collect();
+    let mut graph = Graph {
+        points: HashMap::new(),
+        lines: HashSet::new(),
+        rules: HashSet::new(),
+    };
+    for m in models {
+        for (id, p) in m.points {
+            graph
+                .points
+                .entry(id)
+                .or_insert_with(|| ((p.lat, p.lon), HashSet::new()))
+                .1
+                .extend(p.incident);
+        }
+        graph.lines.extend(m.lines.into_keys());
+        graph.rules.extend(m.rules.into_keys());
+    }
+    Ok(graph)
+}
+
+/// Differences between the merged road graphs of two tile directories (see `graph_diff`).
+#[derive(Debug, Default, Serialize)]
+pub struct GraphDiff {
+    pub points: (u64, u64),
+    pub lines: (u64, u64),
+    pub rules: (u64, u64),
+    pub points_only_a: u64,
+    pub points_only_b: u64,
+    pub lines_only_a: u64,
+    pub lines_only_b: u64,
+    pub rules_only_a: u64,
+    pub rules_only_b: u64,
+    /// points in both whose merged incident lines differ
+    pub incident_differs: u64,
+    pub examples: Vec<String>,
+}
+
+impl GraphDiff {
+    pub fn is_identical(&self) -> bool {
+        self.points_only_a == 0
+            && self.points_only_b == 0
+            && self.lines_only_a == 0
+            && self.lines_only_b == 0
+            && self.rules_only_a == 0
+            && self.rules_only_b == 0
+            && self.incident_differs == 0
+    }
+}
+
+/// Compare the road graphs of two tile directories with all tiles merged, so directories of
+/// different tile sizes compare (tile-size independence of the generator).
+pub fn graph_diff(a: &Path, b: &Path, max_examples: usize) -> Result<GraphDiff> {
+    let (ga, gb) = rayon::join(|| load_graph(a), || load_graph(b));
+    let (ga, gb) = (ga?, gb?);
+    let mut d = GraphDiff {
+        points: (ga.points.len() as u64, gb.points.len() as u64),
+        lines: (ga.lines.len() as u64, gb.lines.len() as u64),
+        rules: (ga.rules.len() as u64, gb.rules.len() as u64),
+        ..Default::default()
+    };
+    let example = |d: &mut GraphDiff, msg: String| {
+        if d.examples.len() < max_examples {
+            d.examples.push(msg);
+        }
+    };
+    for l in ga.lines.iter().filter(|l| !gb.lines.contains(*l)) {
+        d.lines_only_a += 1;
+        example(&mut d, format!("line only in A: {l}"));
+    }
+    for l in gb.lines.iter().filter(|l| !ga.lines.contains(*l)) {
+        d.lines_only_b += 1;
+        example(&mut d, format!("line only in B: {l}"));
+    }
+    d.rules_only_a = ga.rules.iter().filter(|r| !gb.rules.contains(*r)).count() as u64;
+    d.rules_only_b = gb.rules.iter().filter(|r| !ga.rules.contains(*r)).count() as u64;
+    for (id, (coords, incident)) in &ga.points {
+        match gb.points.get(id) {
+            None => d.points_only_a += 1,
+            Some((_, other)) if other != incident => {
+                d.incident_differs += 1;
+                example(
+                    &mut d,
+                    format!(
+                        "point {id} at {coords:?}: {} incident lines in A, {} in B",
+                        incident.len(),
+                        other.len()
+                    ),
+                );
+            }
+            Some(_) => {}
+        }
+    }
+    d.points_only_b = gb
+        .points
+        .keys()
+        .filter(|id| !ga.points.contains_key(*id))
+        .count() as u64;
+    Ok(d)
 }

@@ -151,6 +151,14 @@
   <node id="149" version="1" lat="50.0064000" lon="10.0008000"/>
   <node id="150" version="1" lat="50.0064000" lon="10.0032000"/>
   <node id="151" version="1" lat="50.0076000" lon="10.0044000"/>
+  <node id="152" version="1" lat="50.0300000" lon="10.1800000"/>
+  <node id="153" version="1" lat="50.0300000" lon="10.1920000"/>
+  <node id="154" version="1" lat="50.0300000" lon="10.2080000"/>
+  <node id="155" version="1" lat="50.0300000" lon="10.2200000"/>
+  <node id="156" version="1" lat="50.0800000" lon="10.2500000"/>
+  <node id="157" version="1" lat="50.0920000" lon="10.2500000"/>
+  <node id="158" version="1" lat="50.1080000" lon="10.2500000"/>
+  <node id="159" version="1" lat="50.1200000" lon="10.2500000"/>
   <way id="1" version="1">
     <nd ref="1"/>
     <nd ref="2"/>
@@ -353,6 +361,22 @@
     <nd ref="151"/>
     <tag k="name" v="Edge Lane"/>
     <tag k="highway" v="residential"/>
+  </way>
+  <way id="15" version="1">
+    <nd ref="152"/>
+    <nd ref="153"/>
+    <nd ref="154"/>
+    <nd ref="155"/>
+    <tag k="highway" v="track"/>
+    <tag k="name" v="Long Edge East"/>
+  </way>
+  <way id="16" version="1">
+    <nd ref="156"/>
+    <nd ref="157"/>
+    <nd ref="158"/>
+    <nd ref="159"/>
+    <tag k="highway" v="track"/>
+    <tag k="name" v="Long Edge North"/>
   </way>
   <relation id="1" version="1">
     <member type="way" ref="1" role=""/>

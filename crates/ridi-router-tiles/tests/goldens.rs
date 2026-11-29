@@ -3,10 +3,13 @@
 //!
 //! Tile bytes are not deterministic (line, tag and rule order), so goldens hold one hash of each
 //! tile's decoded content instead of the tiles. Every case also checks the tiles' internal
-//! consistency and generator invariants (points inside the buffered tile bounds, no line across
-//! the antimeridian, sorted spatial index), the tile grid range, and runs with
+//! consistency and generator invariants (every line has an end inside the buffered tile bounds,
+//! no line across the antimeridian, sorted spatial index), the tile grid range, and runs with
 //! `RIDI_TILES_VERIFY_PROXIMITY=1`, which checks every proximity shortcut against the reference
 //! maths.
+//!
+//! `graph_does_not_depend_on_tile_size` checks that one input gives the same road graph (tiles
+//! merged) at every tile size.
 //!
 //! After an intended output change, regenerate the goldens with
 //! `RIDI_UPDATE_GOLDENS=1 cargo test -p ridi-router-tiles --test goldens` and review the diff.
@@ -197,4 +200,39 @@ fn golden_border_directory() {
         TileInputSource::Directory(tmp.0.clone()),
         0.1,
     );
+}
+
+/// The road graph must not depend on the tile size: lines crossing a tile edge with both nodes
+/// beyond the tile buffer were once in no tile (synthetic scenario 6), so 0.1 deg tiles lost
+/// roads that 1 deg tiles kept and routes changed with the tile size.
+#[test]
+fn graph_does_not_depend_on_tile_size() {
+    setup();
+    for (name, sizes) in [
+        ("synthetic.osm.pbf", [0.05, 0.1, 1.0]),
+        ("riga-center.osm.pbf", [0.05, 0.1, 0.25]),
+    ] {
+        let tmp = TempDir::new(&format!("graph-{name}"));
+        let dirs: Vec<PathBuf> = sizes
+            .iter()
+            .map(|&ts| {
+                let out = tmp.0.join(format!("tiles-{ts}"));
+                generate_tiles(TileGenerationRequest {
+                    input: file(name),
+                    output_dir: out.clone(),
+                    tile_size_deg: ts,
+                })
+                .unwrap_or_else(|e| panic!("{name} at {ts}: generation failed: {e}"));
+                out
+            })
+            .collect();
+        let (largest, smaller) = dirs.split_last().unwrap();
+        for dir in smaller {
+            let diff = rmdf_diff::graph_diff(dir, largest, 10).unwrap();
+            assert!(
+                diff.is_identical(),
+                "{name}: graph of {dir:?} differs from {largest:?}: {diff:#?}"
+            );
+        }
+    }
 }
