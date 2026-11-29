@@ -1,5 +1,6 @@
 import type { Row } from 'tinybase';
 
+import { parseTileMeta } from './tileMeta';
 import type { RmdfBounds, RmdfChunkSummary, RmdfManifestTile, RmdfRelease, RmdfTileStatus } from './types';
 
 export function formatBytes(bytes: number): string {
@@ -156,13 +157,7 @@ export type TileStateLookup = {
 };
 
 function parseRowMeta(row: Row): RmdfManifestTile | null {
-  const value = row.installed_meta ?? row.meta;
-  if (typeof value !== 'string') return null;
-  try {
-    return JSON.parse(value) as RmdfManifestTile;
-  } catch {
-    return null;
-  }
+  return parseTileMeta(row.installed_meta ?? row.meta);
 }
 
 function installedSize(row: Row | undefined): number | null {
@@ -195,33 +190,58 @@ export function buildChunkBoxes(release: RmdfRelease, state: TileStateLookup): G
   }));
 }
 
-export function buildCellBoxes(release: RmdfRelease, tiles: RmdfManifestTile[], state: TileStateLookup, viewport: RmdfBounds): GridBox[] {
-  const boxes = new Map<string, GridBox>();
+/**
+ * Cell squares in the viewport with their release totals. It depends only on the release tiles and
+ * the view, so the screen builds it once per pan or zoom, not on every local state change.
+ */
+export function buildCellGrid(release: RmdfRelease, tiles: Iterable<RmdfManifestTile>, viewport: RmdfBounds): GridBox[] {
+  const boxes = new Map<string, GridBox | null>();
   for (const tile of tiles) {
     const id = cellIdForTile(tile, release);
     let box = boxes.get(id);
-    if (!box) {
+    if (box === undefined) {
       const bounds = gridBounds(id, CELL_SIZE_DEGREES);
-      if (!boundsIntersect(bounds, viewport)) continue;
-      box = { id, level: 'cell', bounds, totalCount: 0, totalBytes: 0, ...emptyCounts() };
+      box = boundsIntersect(bounds, viewport) ? { id, level: 'cell', bounds, totalCount: 0, totalBytes: 0, ...emptyCounts() } : null;
       boxes.set(id, box);
     }
+    if (!box) continue;
     box.totalCount += 1;
     box.totalBytes += tile.size_bytes;
-    const row = state.rows[tile.filename];
-    addTile(box, row, installedSize(row));
   }
-  return [...boxes.values()];
+  return [...boxes.values()].filter((box): box is GridBox => box !== null);
 }
 
-export function buildTileBoxes(tiles: RmdfManifestTile[], state: TileStateLookup, viewport: RmdfBounds): GridBox[] {
+/** Single tile squares in the viewport; like `buildCellGrid`, without local state. */
+export function buildTileGrid(tiles: Iterable<RmdfManifestTile>, viewport: RmdfBounds): GridBox[] {
   const boxes: GridBox[] = [];
   for (const tile of tiles) {
     if (!boundsIntersect(tile.bounds, viewport)) continue;
-    const row = state.rows[tile.filename];
-    const box: GridBox = { id: tile.filename, level: 'tile', bounds: tile.bounds, totalCount: 1, totalBytes: tile.size_bytes, ...emptyCounts() };
-    addTile(box, row, installedSize(row));
-    boxes.push(box);
+    boxes.push({ id: tile.filename, level: 'tile', bounds: tile.bounds, totalCount: 1, totalBytes: tile.size_bytes, ...emptyCounts() });
+  }
+  return boxes;
+}
+
+/**
+ * The grid with selected and installed counts from the tile rows. Only rows are walked (tiles the
+ * device knows about), not every release tile of the loaded chunks; rows of tiles missing from
+ * `releaseTiles` are not counted.
+ */
+export function countLocalTiles(
+  grid: GridBox[],
+  release: RmdfRelease,
+  releaseTiles: Map<string, RmdfManifestTile>,
+  state: TileStateLookup
+): GridBox[] {
+  const boxes = grid.map((box) => ({ ...box }));
+  const byId = new Map(boxes.map((box) => [box.id, box]));
+  const singleTiles = boxes[0]?.level === 'tile';
+  for (const [filename, row] of Object.entries(state.rows)) {
+    const installed = installedSize(row);
+    if (installed === null && row.selected !== true) continue;
+    const tile = releaseTiles.get(filename);
+    if (!tile) continue;
+    const box = byId.get(singleTiles ? filename : cellIdForTile(tile, release));
+    if (box) addTile(box, row, installed);
   }
   return boxes;
 }

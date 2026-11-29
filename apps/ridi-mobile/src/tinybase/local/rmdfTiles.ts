@@ -3,16 +3,8 @@ import type { Row, Store } from 'tinybase';
 import type { RmdfTileStatus } from './schema';
 import { getRmdfDownloadQueueRowId, RMDF_DOWNLOAD_QUEUE_TABLE, RMDF_TILES_TABLE } from '../ids';
 import { getRmdfTempTilePath, getRmdfTilePath } from '@/rmdf/storage';
+import { parseTileMeta } from '@/rmdf/tileMeta';
 import type { RmdfManifestTile } from '@/rmdf/types';
-
-export function parseTileMeta(value: unknown): RmdfManifestTile | null {
-  if (typeof value !== 'string' || !value) return null;
-  try {
-    return JSON.parse(value) as RmdfManifestTile;
-  } catch {
-    return null;
-  }
-}
 
 /** Release metadata of the tile as last selected or queued. */
 export function rowTileMeta(row: Row): RmdfManifestTile | null {

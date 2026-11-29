@@ -85,13 +85,15 @@ async function openTinyBaseDatabase(databaseName: string, logPrefix: string): Pr
 }
 
 const SAVE_DELAY_MS = 500;
-const SAVE_MAX_DELAY_MS = 2000;
+const SAVE_MAX_DELAY_MS = 10_000;
 
 /**
  * Like the persister's auto-save, but coalesced. The store is saved as one JSON document, and
  * auto-save writes all of it after every transaction; a large download (two transactions per tile)
  * would rewrite megabytes thousands of times. Saves wait until changes settle (at most
  * SAVE_MAX_DELAY_MS after the first one) and are flushed when the app leaves the foreground.
+ * Serializing the store blocks the JS thread, so during a download it runs only every few
+ * seconds (#126); a tile finished since the last save is downloaded again after a crash.
  */
 async function startCoalescedAutoSave(store: Store, persister: ExpoSqlitePersister): Promise<void> {
   await persister.save();

@@ -19,8 +19,6 @@ type DownloadQueueItem = {
   tile: DownloadTile;
 };
 
-type QueueRowEntry = [string, ReturnType<Store['getRow']>];
-
 function nowIso(): string {
   return new Date().toISOString();
 }
@@ -30,26 +28,35 @@ function downloadTileFromRows(store: Store, queueRow: ReturnType<Store['getRow']
   return rowTileMeta(store.getRow(RMDF_TILES_TABLE, filename));
 }
 
-function compareQueueRows(a: ReturnType<Store['getRow']>, b: ReturnType<Store['getRow']>): number {
-  return Number(a.priority ?? 0) - Number(b.priority ?? 0) || String(a.queued_at ?? '').localeCompare(String(b.queued_at ?? ''));
+type QueueOrder = { priority: number; queuedAt: string };
+
+/** Queue rows in `states`, read cell by cell: `getTable` would copy the whole queue each call. */
+function forEachQueueRow(store: Store, states: readonly string[], visit: (rowId: string) => void) {
+  for (const rowId of store.getRowIds(RMDF_DOWNLOAD_QUEUE_TABLE)) {
+    if (states.includes(String(store.getCell(RMDF_DOWNLOAD_QUEUE_TABLE, rowId, 'state')))) visit(rowId);
+  }
 }
 
-function getQueuedItems(store: Store, state: 'queued' | 'running'): DownloadQueueItem[] {
-  return Object.entries(store.getTable(RMDF_DOWNLOAD_QUEUE_TABLE))
-    .filter(([, row]) => row.state === state)
-    .flatMap(([, row]) => {
-      const tile = downloadTileFromRows(store, row);
-      return tile ? [{ tile }] : [];
-    });
+function queueOrder(store: Store, rowId: string): QueueOrder {
+  return {
+    priority: Number(store.getCell(RMDF_DOWNLOAD_QUEUE_TABLE, rowId, 'priority') ?? 0),
+    queuedAt: String(store.getCell(RMDF_DOWNLOAD_QUEUE_TABLE, rowId, 'queued_at') ?? ''),
+  };
+}
+
+function compareQueueOrder(a: QueueOrder, b: QueueOrder): number {
+  return a.priority - b.priority || a.queuedAt.localeCompare(b.queuedAt);
+}
+
+function hasQueueRows(store: Store, states: readonly string[]): boolean {
+  return store.getRowIds(RMDF_DOWNLOAD_QUEUE_TABLE).some((rowId) => states.includes(String(store.getCell(RMDF_DOWNLOAD_QUEUE_TABLE, rowId, 'state'))));
 }
 
 function getFailedCount(store: Store): number {
-  return Object.values(store.getTable(RMDF_TILES_TABLE)).filter((row) => row.status === 'failed').length;
+  return store.getRowIds(RMDF_TILES_TABLE).filter((rowId) => store.getCell(RMDF_TILES_TABLE, rowId, 'status') === 'failed').length;
 }
 
-function getActiveQueueRows(store: Store) {
-  return Object.values(store.getTable(RMDF_DOWNLOAD_QUEUE_TABLE)).filter((row) => row.state === 'queued' || row.state === 'running');
-}
+const ACTIVE_STATES = ['queued', 'running'] as const;
 
 export class RmdfDownloadManager {
   private processing = false;
@@ -122,7 +129,7 @@ export class RmdfDownloadManager {
   }
 
   async processQueuedDownloads() {
-    if (getQueuedItems(this.localStore, 'queued').length === 0) return;
+    if (!hasQueueRows(this.localStore, ['queued'])) return;
     await this.startProcessing();
   }
 
@@ -138,7 +145,8 @@ export class RmdfDownloadManager {
       this.processing = false;
       await writeInstalledManifest(store);
       if (!this.hasActiveRows(store)) {
-        store.setValue('rmdf_download_last_summary', `Download finished.${getFailedCount(store) ? ` ${getFailedCount(store)} failed.` : ''}`);
+        const failed = getFailedCount(store);
+        store.setValue('rmdf_download_last_summary', `Download finished.${failed ? ` ${failed} failed.` : ''}`);
         await this.finishNotification();
       }
     }
@@ -201,16 +209,18 @@ export class RmdfDownloadManager {
   private takeNextQueuedItem(): DownloadQueueItem | null {
     const store = this.localStore;
     for (;;) {
-      let next: QueueRowEntry | null = null;
-      for (const entry of Object.entries(store.getTable(RMDF_DOWNLOAD_QUEUE_TABLE))) {
-        if (entry[1].state !== 'queued') continue;
-        if (!next || compareQueueRows(entry[1], next[1]) < 0) next = entry;
+      let rowId: string | null = null;
+      let best: QueueOrder | null = null;
+      for (const id of store.getRowIds(RMDF_DOWNLOAD_QUEUE_TABLE)) {
+        if (store.getCell(RMDF_DOWNLOAD_QUEUE_TABLE, id, 'state') !== 'queued') continue;
+        const order = queueOrder(store, id);
+        if (!best || compareQueueOrder(order, best) < 0) [rowId, best] = [id, order];
       }
-      if (!next) return null;
-      const tile = downloadTileFromRows(store, next[1]);
+      if (rowId === null) return null;
+      const tile = downloadTileFromRows(store, store.getRow(RMDF_DOWNLOAD_QUEUE_TABLE, rowId));
       if (tile) return { tile };
       // Queued before tiles carried release metadata; it cannot be downloaded.
-      store.delRow(RMDF_DOWNLOAD_QUEUE_TABLE, next[0]);
+      store.delRow(RMDF_DOWNLOAD_QUEUE_TABLE, rowId);
     }
   }
 
@@ -263,7 +273,7 @@ export class RmdfDownloadManager {
   }
 
   private hasActiveRows(store: Store): boolean {
-    return getActiveQueueRows(store).length > 0;
+    return hasQueueRows(store, ACTIVE_STATES);
   }
 
   private async prepareNotification() {
@@ -293,9 +303,13 @@ export class RmdfDownloadManager {
     const now = Date.now();
     if (!force && now - this.lastNotificationAt < 2000) return;
     this.lastNotificationAt = now;
-    const rows = getActiveQueueRows(store);
-    const runningCount = rows.filter((row) => row.state === 'running').length;
-    const body = `${runningCount}/${rows.length} tiles downloading`;
+    let activeCount = 0;
+    let runningCount = 0;
+    forEachQueueRow(store, ACTIVE_STATES, (rowId) => {
+      activeCount += 1;
+      if (store.getCell(RMDF_DOWNLOAD_QUEUE_TABLE, rowId, 'state') === 'running') runningCount += 1;
+    });
+    const body = `${runningCount}/${activeCount} tiles downloading`;
     try {
       if (this.notificationId) {
         await Notifications.dismissNotificationAsync(this.notificationId).catch(() => undefined);
