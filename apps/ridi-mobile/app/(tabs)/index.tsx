@@ -12,7 +12,7 @@ import { POI_ICON_IMAGES } from '@/map/poiIcons';
 import { INTERACTIVE_MAP_LAYER_IDS, ridiMapStyle } from '@/map/ridiMapStyle';
 import type { RmdfManifestTile } from '@/rmdf/types';
 import { endpointBounds, formatCoordinate, formatDistance, planFinishPoint, planStartPoint, routeBounds } from '@/routes/format';
-import { generatedRoutesGeoJson, planningGuideGeoJson } from '@/routes/geojson';
+import { GENERATED_ROUTE_LAYER_IDS, generatedRoutesGeoJson, nearestRouteIndex, planningGuideGeoJson, ROUTE_HIT_TOLERANCE } from '@/routes/geojson';
 import { DEFAULT_ROUTE_RULE_PRESET_ID, getRouteRulePreset, ROUTE_RULE_PRESET_ORDER, ROUTE_RULE_PRESETS } from '@/routes/rulePresets';
 import { routeRowToNormalized } from '@/routes/persistence';
 import { MISSING_FINISH_TILE_WARNING, MISSING_START_TILE_WARNING, MISSING_TILE_WARNING, validateDownloadedTileCoverage } from '@/routes/tileCoverage';
@@ -221,6 +221,13 @@ export default function RideScreen() {
   const generatedRoutes = useMemo(() => generatedRoutesGeoJson(selectedRoutes, routeGeneration.selectedRouteIndex, !!selectedPlan), [selectedRoutes, routeGeneration.selectedRouteIndex, selectedPlan]);
   const planningGuide = useMemo(() => planningGuideGeoJson(visualStart, visualFinish), [visualStart, visualFinish]);
 
+  // Keep the route card carousel on the selected route however it was chosen (map tap, restore).
+  const routeCarouselRef = useRef<FlatList<NormalizedRoute>>(null);
+  const selectedCarouselIndex = sortedRoutes.findIndex((route) => route.routeIndex === routeGeneration.selectedRouteIndex);
+  useEffect(() => {
+    if (selectedCarouselIndex >= 0) routeCarouselRef.current?.scrollToIndex({ index: selectedCarouselIndex, animated: true });
+  }, [selectedCarouselIndex]);
+
   const fitBounds = useCallback((bounds: [number, number, number, number], bottomPadding = 220) => {
     cameraRef.current?.fitBounds(boundsWithPadding(bounds), { padding: { top: 130, right: 40, bottom: bottomPadding, left: 40 }, duration: 650 });
   }, []);
@@ -272,6 +279,20 @@ export default function RideScreen() {
     const [longitude, latitude] = event.nativeEvent.lngLat;
     const point = event.nativeEvent.point ?? (await mapRef.current?.project([longitude, latitude]));
     if (!point) return;
+
+    // Generated route lines sit above every map feature, so they win the tap; a box around
+    // the tap point makes the thin lines easy to hit.
+    if (selectedPlan && selectedRoutes.length) {
+      const [x, y] = point;
+      const hits = await mapRef.current?.queryRenderedFeatures([[x - ROUTE_HIT_TOLERANCE, y - ROUTE_HIT_TOLERANCE], [x + ROUTE_HIT_TOLERANCE, y + ROUTE_HIT_TOLERANCE]], { layers: GENERATED_ROUTE_LAYER_IDS });
+      const hitIndexes = new Set(hits?.map((hit) => hit.properties?.index).filter((index): index is number => typeof index === 'number'));
+      const routeIndex = nearestRouteIndex(selectedRoutes.filter((route) => hitIndexes.has(route.routeIndex)), [longitude, latitude], routeGeneration.selectedRouteIndex);
+      if (routeIndex !== undefined) {
+        routeGeneration.setSelectedRouteIndex(routeIndex);
+        setMode({ kind: 'route_review', planId: selectedPlan.plan_id, selectedRouteIndex: routeIndex });
+        return;
+      }
+    }
 
     let feature: FeatureLike | undefined;
     for (const layerId of INTERACTIVE_MAP_LAYER_IDS) {
@@ -441,7 +462,7 @@ export default function RideScreen() {
           {selectedPoint.details.length > 0 ? <ScrollView className="mt-5" contentContainerStyle={styles.detailsContent} showsVerticalScrollIndicator><View className="gap-2">{selectedPoint.details.map((detail) => <View className="flex-row justify-between gap-4" key={detail.label}><Text className="text-base capitalize text-muted">{detail.label}</Text><Text className="flex-1 text-right text-base text-foreground">{detail.value}</Text></View>)}</View></ScrollView> : null}</> : null}
       </Animated.View>
 
-      {selectedPlan ? <View className="absolute bottom-24 left-0 right-0"><FlatList horizontal pagingEnabled showsHorizontalScrollIndicator={false} data={sortedRoutes.length ? sortedRoutes : [{ routeIndex: 0 } as NormalizedRoute]} keyExtractor={(item) => String(item.routeIndex)} onMomentumScrollEnd={(event) => { const index = Math.round(event.nativeEvent.contentOffset.x / event.nativeEvent.layoutMeasurement.width); if (sortedRoutes[index]) routeGeneration.setSelectedRouteIndex(sortedRoutes[index].routeIndex); }} renderItem={({ item }) => <View style={{ width: windowWidth }} className="px-4"><View className="rounded-3xl border border-border bg-card p-5 shadow-xl">{selectedPlan.generation_status === 'failed' ? <><Text className="text-lg font-semibold text-red-500">Route generation failed</Text><Text className="mt-2 text-muted">{selectedPlan.error_message}</Text>{selectedPlan.error_details ? <Text className="mt-2 text-xs text-muted">{selectedPlan.error_details}</Text> : null}</> : sortedRoutes.length === 0 ? <><Text className="text-lg font-semibold text-foreground">0 routes generated</Text><Text className="mt-2 text-muted">Try different endpoints or rules.</Text></> : <><Text className="text-lg font-semibold text-foreground">Route {item.routeIndex + 1}</Text><Text className="mt-2 text-muted">{formatDistance(item.lengthM)} · score {item.score.toFixed(1)} · {item.junctionCount} junctions</Text><Text className="mt-1 text-muted">{[topStat(item.highwayStats), topStat(item.surfaceStats), topStat(item.smoothnessStats)].filter(Boolean).join(' · ')}</Text>{item.cluster !== undefined ? <Text className="mt-1 text-muted">Cluster {item.cluster}</Text> : null}<Pressable className="mt-4 rounded-full bg-primary py-3" onPress={() => downloadGpx(item)}><Text className="text-center font-semibold text-primary-foreground">Download GPX</Text></Pressable></>}</View></View>} /></View> : null}
+      {selectedPlan ? <View className="absolute bottom-24 left-0 right-0"><FlatList ref={routeCarouselRef} horizontal pagingEnabled getItemLayout={(_, index) => ({ length: windowWidth, offset: windowWidth * index, index })} showsHorizontalScrollIndicator={false} data={sortedRoutes.length ? sortedRoutes : [{ routeIndex: 0 } as NormalizedRoute]} keyExtractor={(item) => String(item.routeIndex)} onMomentumScrollEnd={(event) => { const index = Math.round(event.nativeEvent.contentOffset.x / event.nativeEvent.layoutMeasurement.width); if (sortedRoutes[index]) routeGeneration.setSelectedRouteIndex(sortedRoutes[index].routeIndex); }} renderItem={({ item }) => <View style={{ width: windowWidth }} className="px-4"><View className="rounded-3xl border border-border bg-card p-5 shadow-xl">{selectedPlan.generation_status === 'failed' ? <><Text className="text-lg font-semibold text-red-500">Route generation failed</Text><Text className="mt-2 text-muted">{selectedPlan.error_message}</Text>{selectedPlan.error_details ? <Text className="mt-2 text-xs text-muted">{selectedPlan.error_details}</Text> : null}</> : sortedRoutes.length === 0 ? <><Text className="text-lg font-semibold text-foreground">0 routes generated</Text><Text className="mt-2 text-muted">Try different endpoints or rules.</Text></> : <><Text className="text-lg font-semibold text-foreground">Route {item.routeIndex + 1}</Text><Text className="mt-2 text-muted">{formatDistance(item.lengthM)} · score {item.score.toFixed(1)} · {item.junctionCount} junctions</Text><Text className="mt-1 text-muted">{[topStat(item.highwayStats), topStat(item.surfaceStats), topStat(item.smoothnessStats)].filter(Boolean).join(' · ')}</Text>{item.cluster !== undefined ? <Text className="mt-1 text-muted">Cluster {item.cluster}</Text> : null}<Pressable className="mt-4 rounded-full bg-primary py-3" onPress={() => downloadGpx(item)}><Text className="text-center font-semibold text-primary-foreground">Download GPX</Text></Pressable></>}</View></View>} /></View> : null}
     </View>
   );
 }
