@@ -136,9 +136,10 @@ impl S3Store {
         let payload_hash = sigv4::sha256_hex(body);
 
         let mut last_error = String::new();
-        for attempt in 0..4 {
+        // R2 returns occasional 500s in bursts during long uploads; back off for ~1.5 min in all.
+        for attempt in 0..8 {
             if attempt > 0 {
-                std::thread::sleep(Duration::from_millis(500 << attempt));
+                std::thread::sleep(Duration::from_millis((500u64 << attempt).min(30_000)));
             }
             // Signed per attempt: a signature is only valid for 15 minutes around x-amz-date.
             let amz_date = chrono::Utc::now().format("%Y%m%dT%H%M%SZ").to_string();
