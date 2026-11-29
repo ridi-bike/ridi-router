@@ -159,9 +159,13 @@ impl S3Store {
                 &payload_hash,
                 &amz_date,
             );
+            // Large tiles on a slow uplink shared by many threads can take minutes: allow 2 min
+            // plus 8 KiB/s of body.
+            let timeout = Duration::from_secs(120 + body.len() as u64 / 8_192);
             let mut request = self
                 .agent
                 .request(method, &format!("{}{canonical_path}", self.endpoint))
+                .timeout(timeout)
                 .set("authorization", &authorization);
             for (name, value) in &headers {
                 if name != "host" {
