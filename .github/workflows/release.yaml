@@ -1,6 +1,12 @@
 name: Release
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Explicit version tag (e.g. v2.0.0). Leave empty to compute from commits.'
+        required: false
+        default: ''
 
 env:
   CARGO_TERM_COLOR: always
@@ -11,7 +17,7 @@ jobs:
     permissions:
       contents: write
     outputs:
-      next_version: ${{ steps.semver.outputs.next }}
+      next_version: ${{ steps.version.outputs.next }}
       bump-commit-sha: ${{ steps.commit.outputs.commit-sha }}
 
     steps:
@@ -29,16 +35,23 @@ jobs:
           majorList: major
           patchList: chore, fix, bugfix, perf, refactor, test, tests
 
+      - name: Resolve version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          SEMVER_NEXT: ${{ steps.semver.outputs.next }}
+        run: |
+          VERSION="${INPUT_VERSION:-$SEMVER_NEXT}"
+          [[ "$VERSION" == v* ]] || VERSION="v$VERSION"
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "invalid version: $VERSION"; exit 1; }
+          echo "next=$VERSION" >> "$GITHUB_OUTPUT"
+
       - name: Update workspace version
         run: |
-          VERSION="${{ steps.semver.outputs.next }}"
+          VERSION="${{ steps.version.outputs.next }}"
           VERSION_CLEAN="${VERSION#v}"
           sed -i "s/^version = .*/version = \"$VERSION_CLEAN\"/" Cargo.toml
-          cargo update \
-            --package ridi-router-cli \
-            --package ridi-router-common \
-            --package ridi-router-routing \
-            --package ridi-router-tiles
+          cargo update --workspace
 
       - name: Generate Release Notes
         run: |
@@ -49,7 +62,7 @@ jobs:
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
           git add Cargo.toml Cargo.lock
-          git diff --staged --quiet || git commit -m "chore: bump version to ${{ steps.semver.outputs.next }}"
+          git diff --staged --quiet || git commit -m "chore: bump version to ${{ steps.version.outputs.next }}"
           git push origin main
 
       - name: Upload Release Notes
