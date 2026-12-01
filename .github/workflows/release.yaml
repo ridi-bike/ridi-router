@@ -192,11 +192,8 @@ jobs:
           - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             name: linux-amd64
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            name: windows-amd64
-          - os: macos-latest
-            name: macos-universal
+          # Windows/macOS dropped for v2: ridi-router-tiles uses Linux-only APIs
+          # (posix_fadvise, sync_file_range, statvfs, std::os::unix).
 
     runs-on: ${{ matrix.os }}
     steps:
