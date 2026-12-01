@@ -1,0 +1,152 @@
+use anyhow::{Context, Result};
+use bytemuck::{cast_slice, pod_read_unaligned, try_from_bytes};
+use memmap2::Mmap;
+use std::fs::File;
+use std::path::Path;
+
+use super::format::*;
+
+pub struct MappedTile {
+    _file: File,
+    mmap: Mmap,
+    pub header: &'static RmdfHeader,
+}
+
+impl MappedTile {
+    pub fn load<P: AsRef<Path>>(path: P) -> Result<Self> {
+        let file = File::open(path.as_ref())
+            .with_context(|| format!("Failed to open RMDF file: {:?}", path.as_ref()))?;
+
+        let mmap = unsafe {
+            memmap2::MmapOptions::new()
+                .map(&file)
+                .context("Failed to memory-map file")?
+        };
+
+        if mmap.len() < RmdfHeader::SIZE {
+            anyhow::bail!("File too small to contain header");
+        }
+
+        let header: &RmdfHeader = try_from_bytes(&mmap[0..RmdfHeader::SIZE])
+            .map_err(|_| anyhow::anyhow!("Failed to cast header bytes"))?;
+        if header.magic != RmdfHeader::MAGIC || header.version != RmdfHeader::VERSION {
+            anyhow::bail!(
+                "Unsupported RMDF file: magic {:?} version {} (expected version {})",
+                header.magic,
+                header.version,
+                RmdfHeader::VERSION
+            );
+        }
+
+        let filename = path
+            .as_ref()
+            .file_name()
+            .and_then(|n| n.to_str())
+            .context("Invalid filename")?;
+        let _tile_id = Self::parse_tile_id(filename)?;
+
+        // SAFETY: We keep the File and Mmap alive, so the reference is valid
+        // for the lifetime of MappedTile
+        let header_static: &'static RmdfHeader = unsafe { &*(header as *const RmdfHeader) };
+
+        Ok(Self {
+            _file: file,
+            mmap,
+            header: header_static,
+        })
+    }
+
+    fn parse_tile_id(filename: &str) -> Result<TileId> {
+        // Parse "tile_204_146.rmdf" -> TileId { col: 204, row: 146 }
+        let parts: Vec<&str> = filename
+            .strip_suffix(".rmdf")
+            .context("Filename must end with .rmdf")?
+            .strip_prefix("tile_")
+            .context("Filename must start with tile_")?
+            .split('_')
+            .collect();
+
+        if parts.len() != 2 {
+            anyhow::bail!("Invalid tile filename format");
+        }
+
+        let col = parts[0].parse().context("Invalid column number")?;
+        let row = parts[1].parse().context("Invalid row number")?;
+
+        Ok(TileId { col, row })
+    }
+
+    pub fn get_points(&self) -> Result<&[PointRecord]> {
+        let offset = self.header.section_offsets[section::POINTS] as usize;
+        let count = self.header.point_count as usize;
+        let size = count * std::mem::size_of::<PointRecord>();
+
+        let slice = self
+            .mmap
+            .get(offset..offset + size)
+            .context("Points section out of bounds")?;
+
+        Ok(cast_slice(slice))
+    }
+
+    pub fn get_lines(&self) -> Result<&[LineRecord]> {
+        let offset = self.header.section_offsets[section::LINES] as usize;
+        let count = self.header.line_count as usize;
+        let size = count * std::mem::size_of::<LineRecord>();
+
+        let slice = self
+            .mmap
+            .get(offset..offset + size)
+            .context("Lines section out of bounds")?;
+
+        Ok(cast_slice(slice))
+    }
+
+    /// Lines with their endpoints looked up in this tile's points.
+    pub fn get_resolved_lines(&self) -> Result<Vec<ResolvedLine>> {
+        let points = self.get_points()?;
+        self.get_lines()?
+            .iter()
+            .enumerate()
+            .map(|(i, line)| {
+                ResolvedLine::resolve(line, points)
+                    .with_context(|| format!("Line {i} refers to a point outside the tile"))
+            })
+            .collect()
+    }
+
+    pub fn get_tag_set(&self, index: u32) -> Result<TagSetRecord> {
+        let offset = self.header.section_offsets[section::TAG_SETS] as usize;
+        let record_offset = offset + (index as usize * std::mem::size_of::<TagSetRecord>());
+
+        let slice = self
+            .mmap
+            .get(record_offset..record_offset + std::mem::size_of::<TagSetRecord>())
+            .context("Tag set out of bounds")?;
+
+        Ok(pod_read_unaligned(slice))
+    }
+
+    pub fn get_tag_value(&self, index: u32) -> Result<&str> {
+        let offset = self.header.section_offsets[section::TAG_VALUES] as usize;
+        let entry_offset = offset + (index as usize * std::mem::size_of::<StringEntry>());
+
+        let entry_slice = self
+            .mmap
+            .get(entry_offset..entry_offset + std::mem::size_of::<StringEntry>())
+            .context("Tag value entry out of bounds")?;
+        let entry: StringEntry = pod_read_unaligned(entry_slice);
+
+        // String data pool starts after all StringEntry records
+        let pool_start =
+            offset + (self.header.tag_value_count as usize * std::mem::size_of::<StringEntry>());
+        let string_offset = pool_start + entry.offset as usize;
+
+        let string_slice = self
+            .mmap
+            .get(string_offset..string_offset + entry.length as usize)
+            .context("Tag value string out of bounds")?;
+
+        std::str::from_utf8(string_slice).context("Invalid UTF-8 in tag value")
+    }
+}

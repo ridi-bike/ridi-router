@@ -1,0 +1,34 @@
+[package]
+name = "ridi-router-tiles"
+version.workspace = true
+edition.workspace = true
+
+[features]
+default = []
+hotpath = ["hotpath/hotpath"]
+hotpath-alloc = ["hotpath", "hotpath/hotpath-alloc"]
+
+[dependencies]
+anyhow.workspace = true
+bytemuck.workspace = true
+chrono.workspace = true
+geo.workspace = true
+rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+rstar.workspace = true
+smartstring.workspace = true
+wide.workspace = true
+num-traits.workspace = true
+ridi-router-common = { path = "../ridi-router-common" }
+hotpath.workspace = true
+flate2 = { version = "1.0.35", features = ["zlib-ng"] }
+libc = "0.2"
+libdeflater = "1.22"
+
+[dev-dependencies]
+rmdf-diff = { path = "../rmdf-diff" }
+ridi-router-routing = { path = "../ridi-router-routing" }
+tracing-subscriber.workspace = true

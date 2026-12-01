@@ -1,216 +1,186 @@
-# Ridi-router - CLI for motorcycle route generation
+# ridi-router
 
-Ridi-router is a CLI tool for generating motorcycle routes based on your own preferences. Define the type of roads and surfaces you prefer and save that as a rule-file, then use it when generating routes for trips.
+`ridi-router` is now a Cargo workspace with reusable libraries and a thin CLI.
 
-## Why
+## Workspace layout
 
-I live in a somewhat rural but densely populated area whith lots of nice forest tracks and paths and unpaved roads, many of which lead to private properties, farms but also many which are for public use.
+- `crates/ridi-router-cli` - CLI adapter, file IO policy, JSON/GPX output, human-readable errors
+- `crates/ridi-router-routing` - routing library over generated RMDF tiles
+- `crates/ridi-router-tiles` - tile-generation library from OSM PBF input
+- `crates/ridi-router-common` - small shared RMDF data types
 
-So if I've got a free hour, I want to spend it riding nice tracks and paths instead of looking at maps trying to find paths and tracks that I can ride.
+## Binary name
 
-And so far I've not found an existing tool/app that allows me to define the type of roads I prefer.
+The CLI package is `ridi-router-cli` and the produced binary is also `ridi-router-cli`.
 
-So I decided to build a tool that does what I need, offers flexiblity in findind the exact roads/paths/tracks that I like.
-
-## Features
-
-- Round trips - specify start-finish point, direction, approximate distance and get multiple routes that do a loop and bring you back
-- Start-finish trips - specify start coordinates and finish coordinates and get multiple route options
-- Route statistics - total distance on different road types and surface types, calculates a score for how interesting the route might be (twisty bits vs straight bits)
-- Supports input map data from OpenStreetMap.org in either osm.pbf format or json format
-- Output route data in gpx or json format
-
-## Output
-
-Generated routes can be saved as json or GPX files. GPX files are a standard that can be used with a lot of different programs and physical GPS devices. For easy viewing https://www.gpxsee.org/ can be used on the desktop or the GPX files can be imported into https://www.gaiagps.com/ for easy sync to mobile devices.
-
-## How
-
-Run `ridi-router generate-route --input map.json --output routes.gpx --rule-file avoid-pavement.json start-finish --start 56.951861,24.113821 --finish 57.313103,25.281460`
-
-Ridi-router will generate routes based on a naive approximation on how I'd do it manually - start with a point, move in the right direction and at every junction make a decision on which road might be the best option. The best road is evaluated based on multiple rules that can be fine-tuned based on preferences by creating a custom rule-file.
-
-If the chosen road ends up being a dead-end or end up going in the wrong direction, the router will stop, take a step back and try the next best one.
-
-Repeat the process until all possible routes are explored, we've reached an arbitrary step limit or we've reached the finish coordinates.
-
-Multiple different waypoints are chosen to introduce variation in the generated routes.
-
-## Usage
-
-### Get the CLI tool
-
-#### Github Releases
-
-Releases are prepared with binaries for Windows, MacOS and Linux. These can be downloaded form the Github Releases section.
-
-On Windows and MacOS the binaries will be flagged as potentially dangerous. This warning can be ignored.
-
-#### Build from source
-
-Rust must be installed and set up beforehand.
-
-The binary can be built from source by cloning the repo and running `cargo build --release`. A release binary is needed to ensure routes are generated at an acceptable speed.
-
-### Input map data
-
-#### PBF format
-
-Data files for regions can be downloaded at https://download.geofabrik.de/ - there are individual files available for all countries, US states and other special regions. Depending on the region size, these files can be fairly large in their packed state (for example Spain is 1.2 GB, Germany is 4.1 GB, USA is 10.1 GB)
-
-When the files are loaded into ridi-router, they are unpacked and stored in memory in a way that's convenient for route generation, but takes up more memory than the original file by roughly 8-10x, for example Spain would require 9 GB of memory to process.
-
-#### JSON format
-
-Map data json can be downloaded from a web interface at https://overpass-turbo.eu/ by querying the map data based on specific GPS coordinates and distances. This is preferred as it will reduce the file sizes and memory consumption when generating routes.
-
-An example query might look like this. 
-
-```
-[out:json];
-way
-  [highway]
-  [highway!=cycleway]
-  [highway!=steps]
-  [highway!=pedestrian]
-  [highway!=path]
-  [highway!=service]
-  [highway!=footway]
-  [motor_vehicle!=private]
-  [motor_vehicle!=no]
-  [!service]
-  [access!=no]
-  [access!=private]
-  (around:100000,56.951861,24.113821,57.313103,25.281460)->.roads;
-relation
-  [type=restriction]
-  (around:100000,56.951861,24.113821,57.313103,25.281460)->.rules;
-(
-  .roads;>>;
-  .rules;>>;
-);
-out;
-
-```
-
-It queries all relevant data in a 100km zone around a line between two gps points 56.951861,24.113821 and 57.313103,25.281460. The same service is also available as an API endpoint at https://overpass-api.de/api/interpreter that can be queried with `curl` and saved as a json file
+## Build
 
 ```bash
-curl --data "[out:json];
-way
-  [highway]
-  [highway!=cycleway]
-  [highway!=steps]
-  [highway!=pedestrian]
-  [highway!=path]
-  [highway!=service]
-  [highway!=footway]
-  [motor_vehicle!=private]
-  [motor_vehicle!=no]
-  [!service]
-  [access!=no]
-  [access!=private]
-  (around:100000,56.951861,24.113821,57.313103,25.281460)->.roads;
-relation
-  [type=restriction]
-  (around:100000,56.951861,24.113821,57.313103,25.281460)->.rules;
-(
-  .roads;>>;
-  .rules;>>;
-);
-out;" "https://overpass-api.de/api/interpreter" > map-data.json
-
+cargo build --workspace
 ```
 
-The above query will produce a json file with the size around 150 MB.
+Run the CLI from the workspace root:
 
-### CLI usage
+```bash
+cargo run -p ridi-router-cli -- --help
+```
 
-#### Start-finish route generation
+Or run the built binary directly:
 
-`ridi-router generate-route --input map.json --output routes.gpx --rule-file avoid-pavement.json start-finish --start 56.951861,24.113821 --finish 57.313103,25.281460`
+```bash
+./target/debug/ridi-router-cli --help
+```
 
-Args:
+## Workflow
 
-- input - file to read map data from. Can be either osm.pbf file downloaded form [https://download.geofabrik.de/] or json file downloaded from [https://overpass-api.de/api/interpreter]
-- output - a file to write the generated routes to. Can be a gpx file or a json file. Can be omitted for the result to be printed to terminal
-- rule-file - a rule file to define route generation options. See below for the format and rule description
-- start - GPS coordinates in the format of LAT,LON
-- finish - GPS coordinates in the format of LAT,LON
+### 1. Generate RMDF tiles
 
-#### Round-trip route generation
+```bash
+ridi-router-cli generate-tiles \
+  --input ./map-data/pbf/latvia-latest.osm.pbf \
+  --output ./tiles \
+  --tile-size-deg 1.0
+```
 
-`ridi-router generate-route --input map.json --output routes.gpx --rule-file avoid-pavement.json round-trip --start-finish 56.951861,24.113821 --bearing 35 --distance 100000`
+You can also generate from a directory of `.pbf` files:
 
-Args:
+```bash
+ridi-router-cli generate-tiles \
+  --input-dir ./map-data/pbf \
+  --output ./tiles \
+  --tile-size-deg 1.0
+```
 
-- input - file to read map data from. Can be either osm.pbf file downloaded form [https://download.geofabrik.de/] or json file downloaded from [https://overpass-api.de/api/interpreter]
-- output - a file to write the generated routes to. Can be a gpx file or a json file. Can be omitted for the result to be printed to terminal
-- rule-file - a rule file to define route generation options. See below for the format and rule description
-- start-finish - GPS coordinates in the format of LAT,LON
-- bearing - direction specified in degrees where North: 0°, East: 90°, South: 180°, West: 270°
-- distance - desired distance for the round trip specified in meters
+The files in the directory are read as one dataset, so overlapping extracts (e.g. neighbouring countries) can be passed as they are:
+objects present in several files are kept once. The files should come from the same OSM snapshot; a warning is logged when
+their replication timestamps differ. Any file that cannot be read fails the run.
 
-#### Input Data caching
+Tile generation materializes OSM turn restrictions for a motorcycle routing profile:
+`restriction:motorcycle`, `restriction:motor_vehicle`, and `restriction:vehicle` override generic `restriction=*`;
+matching `*:conditional` values are parsed and applied as unconditional motorcycle restrictions;
+and `except=*` suppresses a restriction when it contains `motorcycle`, `motor_vehicle`, or `vehicle`.
+Via-way turn restrictions are still ignored because the RMDF restriction model is via-node based; generation emits a warning when this happens.
 
-If the input map file is large and the startup time takes too long, the input map data can be cached in a processed state. This can be done by specifying the `--cache-dir` argument. If this directory is specified, `ridi-router` on first run will cache the input data in the directory and in subsequent runs will read the cached data and considerably speed up the start up time.
+Tile generation streams the input and keeps its memory bounded, so it runs on the whole planet on a 24 GB machine
+(~30 minutes on 12 cores). Resources are configured through environment variables; every setting has a discovered
+or fixed default and the effective values are logged at startup:
 
-Example with data caching
-`ridi-router generate-route --input map.json --output routes.gpx --cache-dir ./map-data/cache --rule-file avoid-pavement.json round-trip --start-finish 56.951861,24.113821 --bearing 35 --distance 100000`
+| Variable | Default | Meaning |
+|---|---|---|
+| `RIDI_TILES_MEMORY_MB` | cgroup memory limit, else total RAM | Memory budget the other budgets derive from |
+| `RIDI_TILES_THREADS` | all cores | Worker threads |
+| `RIDI_TILES_SCRATCH_DIR` | the output directory | Where the run's temporary directory (~0.3x the input size) is created |
+| `RIDI_TILES_STORE_MB` | 45% of the memory budget | Node coordinate store; larger inputs are joined in chunks |
+| `RIDI_TILES_JOB_MEMORY_MB` | (memory - 2 GB) / 24 | Bucket bytes of tile jobs in flight |
+| `RIDI_TILES_JOB_TARGET_MB` | derived from the input | Target size of one tile job |
+| `RIDI_TILES_JOB_THREADS` | `RIDI_TILES_THREADS` | Tile jobs running at once |
+| `RIDI_TILES_WRITER_THREADS` | 4 | Tile file writer threads per job |
+| `RIDI_TILES_KEEP_SCRATCH` | 0 | Keep the temporary directory (debugging) |
+| `RIDI_TILES_SKIP_SPACE_CHECK` | 0 | Skip the free-space check for the scratch directory |
+| `RIDI_TILES_DROP_OUTPUT_CACHE` | 1 | Flush written tiles out of the page cache |
 
-### Rule file
+The input must be sorted by type then id (as distributed PBFs are; otherwise use `osmium sort`).
 
-A rule file is a json file that is read and used when evaluating which road to take at a given junction. Every junction is evaluated against all basic rules and specified advanced rules.
+### 2. Generate routes from tiles
 
-- basic rules that control the basic navigation like making sure we are going in the right general direction. These rules have built in default values and should only be changed in rare circumstances
-- advanced rules add additional checks based on road surface, type and smoothness. These rules should be created based on preferences
+Start-finish mode:
 
-Basic rules provide rule criteria and a priority value to use when applying the rule.
+```bash
+ridi-router-cli generate-route \
+  --tiles ./tiles \
+  --output-dir ./routes \
+  --format gpx \
+  --rule-file ./rule-examples/rules-default.json \
+  start-finish \
+  --start 56.951861,24.113821 \
+  --finish 57.313103,25.281460
+```
 
-Advanced rules can either provide a priority value or specify "avoid" action to prevent the router form picking a road.
+Round-trip mode:
 
-Priority values must be between 0 (meaning no priority change) and 255 (highest priority). When a possible road is evaluated, all priority values are summed up from all rules and the one with the highest total priority is picked. If a single "avoid" action is encountered, the road is excluded regardless of the priority values.
+```bash
+ridi-router-cli generate-route \
+  --tiles ./tiles \
+  --output-dir ./routes \
+  --format json \
+  --rule-file ./rule-examples/rules-default.json \
+  round-trip \
+  --start-finish 56.951861,24.113821 \
+  --bearing 35 \
+  --distance 100000
+```
 
-An example rule file can be found in `./rule-examples/rules-prefer-unpaved.json` that prefers smaller unpaved roads.
+## Output behavior
 
-An example rule file that will not pick unpaved roads or paths and trails can be seen here `./rule-examples/rules-avoid-unpaved.json`
+- `generate-route` writes one file per route into `--output-dir`
+- final route payloads go to files, not stdout
+- if `--output-dir` does not exist, the CLI creates it
+- if `--output-dir` exists and is empty, it is reused
+- if `--output-dir` exists and is not empty, the command fails
+- if routing succeeds but finds no valid routes, the command still succeeds and leaves the output directory empty
 
-Road types, smoothness and surfaces are based on OpenStreetMap.org tag values. Road type is specified as "highway" (https://wiki.openstreetmap.org/wiki/Key:highway), while smoothness (https://wiki.openstreetmap.org/wiki/Key:smoothness) and surface (https://wiki.openstreetmap.org/wiki/Key:surface) are specified as such.
+## Rule files
 
-Rule file can be validated against a schema file located in `./rule-examples/schema.json`
+Rule files are parsed by the CLI and passed into the routing library as Rust values.
 
-#### Basic rules
+Examples live in `./rule-examples/`.
 
-These rules dictate basic navigation and route finding. Altering these values can lead to broken results but can also help in certain scenarios where geographic obstacles need to be overcome
+A schema can be written with the optional feature:
 
-A rule file with default basic rule settings can be found here `./rule-examples/rules-default.json`
+```bash
+cargo run -p ridi-router-cli --features rule-schema-writer -- \
+  rule-schema-write --destination ./rule-examples/schema.json
+```
 
-- step_limit - limits the number of steps, defaults to 30'000 steps. If this limit is reached, the route variation will be marked abandoned but other variations will continue to be processed
-- prefer_same_road - used to stay on the same road for a longer period
-- progression_direction - controls how long of a detour can happen before a direction is considered wrong. This can be increased in cases where large obstacles need to be overcome like lakes, rivers without bridges, mountain ranges, etc
-- progression_speed - disabled by default. Checks how much progress is made and decides when to stop. Useful in scenarios where geographic obstacles in combination with city streets produce many twists and turns without any significant progress towards the finish
-- no_short_detours - avoids jumping off roads at a junction with a more favourable surface or road type just to get back on the same road shortly after for example doing a short detour on a forst track coming off of a primary road just to join back in several hundred meters
-- no_sharp_turns - avoids scenarios where missing traffic rules in the OpenStreetMap data cause illegal U turns on highways or off/on ramps
+## Library usage
 
-### Advanced usage
+### Routing library
 
-#### Server-client setup
+```rust
+use std::path::PathBuf;
+use ridi_router_routing::{
+    Coords, RouteMode, RouteRequest, RouterRules, RoutingExecutor, RoutingExecutorConfig,
+};
 
-Advanced use cases can include a long running server that processes the routes and a client that connects to the server to send and receive route requests. This can be done by running `ridi-router start-server <...args>` and `ridi-router start-client <...args>`. Details on usage are available in the cli help docs.
+let mut executor = RoutingExecutor::open(RoutingExecutorConfig {
+    tiles_dir: PathBuf::from("./tiles"),
+})?;
 
-#### Cache preperation
+let result = executor.generate(RouteRequest {
+    mode: RouteMode::StartFinish {
+        start: Coords { lat: 56.95, lon: 24.11 },
+        finish: Coords { lat: 57.31, lon: 25.28 },
+    },
+    rules: RouterRules::default(),
+})?;
+```
 
-Cache data files can be prepared for later usage without starting a server or generating routes. This can be done by running `ridi-router prep-cache <...args>`. More info in the cli help docs.
+### Tile-generation library
 
-#### Result Debugging
+```rust
+use std::path::PathBuf;
+use ridi_router_tiles::{generate_tiles, TileGenerationRequest, TileInputSource};
 
-To understand how routes are generated and fine-tune rules, debug information can be enabled and writted to disk. This process slows down route generation and will produce large files with information on each of the steps, junctions and weights that were calcualted on rules.
+let summary = generate_tiles(TileGenerationRequest {
+    input: TileInputSource::File(PathBuf::from("./region.osm.pbf")),
+    output_dir: PathBuf::from("./tiles"),
+    tile_size_deg: 1.0,
+})?;
+```
 
-The debug mode can be enabled by spcifying `--debug-dir`. This directory will be cleared and populated with new debug files each time `generate-routes` command is run.
+## Tests
 
-The debug files can be viewed with the `debug-viewer` build of the `ridi-router` - the debug build can be downloaded from the Github releases or can be built from source by spcifying `--features=debug-viewer`.
+```bash
+cargo check --workspace
+cargo test --workspace
+cargo tree --workspace
+```
 
-Run the debug viewer by doing `ridi-router debug-viewer --debug-dir /path/to/debug/dir`, this will start a local web server on http://0.0.0.0:1337/ which will load the debug files and show a map on the route generation steps.
+## Optional RMDF viewer
 
-> [!WARNING]
-> The debug viewer is still very much Work In Progress so the functionality is limited and there may still be bugs lurking around.
+The workspace still includes the RMDF viewer behind a feature flag:
+
+```bash
+cargo run -p ridi-router-cli --features rmdf-viewer -- \
+  rmdf-viewer --input-dir ./tiles
+```
