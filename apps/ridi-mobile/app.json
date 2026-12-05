@@ -19,7 +19,8 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "bike.ridi.app"
+      "package": "bike.ridi.app",
+      "versionCode": 1000000
     },
     "plugins": [
       "expo-router",
