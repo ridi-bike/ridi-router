@@ -2101,7 +2101,7 @@ checksum = "dc897dd8d9e8bd1ed8cdad82b5966c3e0ecae09fb1907d58efaa013543185d0a"
 
 [[package]]
 name = "ridi-router-cli"
-version = "1.0.0"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2135,7 +2135,7 @@ dependencies = [
 
 [[package]]
 name = "ridi-router-common"
-version = "1.0.0"
+version = "2.0.0"
 dependencies = [
  "bytemuck",
  "chrono",
@@ -2148,7 +2148,7 @@ dependencies = [
 
 [[package]]
 name = "ridi-router-mobile"
-version = "1.0.0"
+version = "2.0.0"
 dependencies = [
  "ridi-router-routing",
  "ridi-router-test-support",
@@ -2160,7 +2160,7 @@ dependencies = [
 
 [[package]]
 name = "ridi-router-routing"
-version = "1.0.0"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "bincode",
@@ -2194,7 +2194,7 @@ dependencies = [
 
 [[package]]
 name = "ridi-router-test-support"
-version = "1.0.0"
+version = "2.0.0"
 dependencies = [
  "bytemuck",
  "ridi-router-common",
@@ -2203,7 +2203,7 @@ dependencies = [
 
 [[package]]
 name = "ridi-router-tiles"
-version = "1.0.0"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2289,7 +2289,7 @@ dependencies = [
 
 [[package]]
 name = "rmdf-diff"
-version = "1.0.0"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "bytemuck",
