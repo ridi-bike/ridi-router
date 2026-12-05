@@ -186,16 +186,12 @@ jobs:
 
   build:
     needs: prepare-version
-    strategy:
-      matrix:
-        include:
-          - os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            name: linux-amd64
-          # Windows/macOS dropped for v2: ridi-router-tiles uses Linux-only APIs
-          # (posix_fadvise, sync_file_range, statvfs, std::os::unix).
-
-    runs-on: ${{ matrix.os }}
+    # Linux only: ridi-router-tiles uses Linux-only APIs (posix_fadvise,
+    # sync_file_range, statvfs, std::os::unix), so no Windows/macOS builds.
+    runs-on: ubuntu-22.04
+    env:
+      TARGET: x86_64-unknown-linux-gnu
+      NAME: linux-amd64
     steps:
       - uses: actions/checkout@v4
         with:
@@ -204,13 +200,14 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@master
         with:
-          targets: ${{ matrix.os == 'macos-latest' && 'x86_64-apple-darwin,aarch64-apple-darwin' || matrix.target }}
+          targets: ${{ env.TARGET }}
           toolchain: stable
 
       - name: Normalize Cargo.toml and Cargo.lock versions for caching
         run: |
           cp Cargo.toml _cargo.toml
           cp Cargo.lock _cargo.lock
+          sed -i 's/^version = ".*"/version = "0.0.0"/' _cargo.toml
           python <<'PY'
           from pathlib import Path
 
@@ -240,11 +237,6 @@ jobs:
 
           lock_path.write_text("\n".join(normalized) + "\n")
           PY
-          if [[ "$OSTYPE" == "darwin"* ]]; then
-            sed -i '' 's/^version = ".*"/version = "0.0.0"/' _cargo.toml
-          else
-            sed -i 's/^version = ".*"/version = "0.0.0"/' _cargo.toml
-          fi
         shell: bash
 
       - name: Cache cargo and build files
@@ -259,45 +251,20 @@ jobs:
             ${{ runner.os }}-cargo-${{ hashFiles('**/_cargo.lock', '**/_cargo.toml', 'rust-toolchain.toml') }}-release
 
       - name: Build
-        shell: bash
-        run: |
-          if [ "${{ matrix.os }}" = "macos-latest" ]; then
-            cargo build --release --package ridi-router-cli --target x86_64-apple-darwin
-            cargo build --release --package ridi-router-cli --target aarch64-apple-darwin
-
-            mkdir -p dist
-            lipo -create \
-              "target/x86_64-apple-darwin/release/ridi-router-cli" \
-              "target/aarch64-apple-darwin/release/ridi-router-cli" \
-              -output "dist/ridi-router-cli-${{ matrix.name }}"
-            chmod +x "dist/ridi-router-cli-${{ matrix.name }}"
-          else
-            cargo build --release --package ridi-router-cli --target ${{ matrix.target }}
-          fi
+        run: cargo build --release --package ridi-router-cli --target "$TARGET"
 
       - name: Prepare binary and create zip
-        shell: bash
         run: |
           mkdir -p dist
-          if [ "${{ matrix.os }}" = "windows-latest" ]; then
-            cp "target/${{ matrix.target }}/release/ridi-router-cli.exe" "dist/ridi-router-cli-${{ matrix.name }}.exe"
-            cd dist
-            powershell Compress-Archive "ridi-router-cli-${{ matrix.name }}.exe" "ridi-router-cli-${{ matrix.name }}.zip"
-          elif [ "${{ matrix.os }}" = "macos-latest" ]; then
-            cd dist
-            chmod +x "ridi-router-cli-${{ matrix.name }}"
-            zip "ridi-router-cli-${{ matrix.name }}.zip" "ridi-router-cli-${{ matrix.name }}"
-          else
-            cp "target/${{ matrix.target }}/release/ridi-router-cli" "dist/ridi-router-cli-${{ matrix.name }}"
-            chmod +x "dist/ridi-router-cli-${{ matrix.name }}"
-            cd dist
-            zip "ridi-router-cli-${{ matrix.name }}.zip" "ridi-router-cli-${{ matrix.name }}"
-          fi
+          cp "target/$TARGET/release/ridi-router-cli" "dist/ridi-router-cli-$NAME"
+          chmod +x "dist/ridi-router-cli-$NAME"
+          cd dist
+          zip "ridi-router-cli-$NAME.zip" "ridi-router-cli-$NAME"
 
       - name: Upload binary
         uses: actions/upload-artifact@v4
         with:
-          name: binary-${{ matrix.name }}
+          name: binary-${{ env.NAME }}
           path: dist/*.zip
 
   create-release:
@@ -318,7 +285,7 @@ jobs:
           cp artifacts/RELEASE_NOTES/RELEASE_NOTES.md .
 
       - name: Create Release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.prepare-version.outputs.next_version }}
           name: Release ${{ needs.prepare-version.outputs.next_version }}
