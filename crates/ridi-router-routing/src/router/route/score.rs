@@ -154,9 +154,10 @@ impl Score {
             // turns at junctions and in towns are not corners
             let line_tags = ctx.tag_set(&line.tags);
             let reset = ctx.point_is_junction(end_point)
-                || ctx.with_tag_value(&line_tags.highway, |highway| {
-                    matches!(highway, Some(hw) if hw == "residential")
-                })
+                || ctx.with_tag_value(
+                    &line_tags.highway,
+                    |highway| matches!(highway, Some(hw) if hw == "residential"),
+                )
                 || ctx.point_near_residential(end_point);
             if reset {
                 prev_bearing = None;
@@ -199,7 +200,13 @@ mod tests {
     fn short_straight_bins_count_at_face_value() {
         // 1 km straight runs between corners are not stretched
         let bins: Vec<_> = (0..10)
-            .map(|i| if i % 2 == 0 { (1000., 200.) } else { (1000., 0.) })
+            .map(|i| {
+                if i % 2 == 0 {
+                    (1000., 200.)
+                } else {
+                    (1000., 0.)
+                }
+            })
             .collect();
         assert!((score_bins(&bins) - 100.).abs() < 1e-9);
     }
@@ -207,7 +214,13 @@ mod tests {
     #[test]
     fn one_long_straight_scores_lower_than_scattered_straights() {
         let scattered: Vec<_> = (0..20)
-            .map(|i| if i % 2 == 0 { (1000., 200.) } else { (1000., 0.) })
+            .map(|i| {
+                if i % 2 == 0 {
+                    (1000., 200.)
+                } else {
+                    (1000., 0.)
+                }
+            })
             .collect();
         let slog: Vec<_> = (0..20)
             .map(|i| if i < 10 { (1000., 200.) } else { (1000., 0.) })

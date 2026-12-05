@@ -129,6 +129,7 @@ impl TileGrid {
 
     /// Regions whose tiles could need a polygon with this (f32) bbox: any region whose area,
     /// grown by `lat_margin` / `lon_margin` degrees, intersects the bbox.
+    #[allow(clippy::too_many_arguments)]
     pub fn regions_for_bbox(
         &self,
         lat_min: f32,

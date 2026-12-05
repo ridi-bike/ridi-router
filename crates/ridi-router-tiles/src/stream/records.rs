@@ -3,7 +3,6 @@
 use super::util::*;
 
 /// Way tags (name, ref, highway, surface, smoothness, oneway, junction) in this fixed order.
-
 pub type WayTags = [Option<Box<str>>; 7];
 
 pub fn put_way_tags(buf: &mut Vec<u8>, tags: &[Option<&[u8]>; 7]) {

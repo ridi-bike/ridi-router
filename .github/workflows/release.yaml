@@ -16,11 +16,18 @@ on:
 #   builds/ridi-latest.apk      newest release
 #   builds/latest.json          {version, sha, url, versionCode}
 #
+# Runs the full CI workflow first and stops if it fails. Refuses to run off main or to reuse an
+# existing tag, and only one release runs at a time.
+#
 # Secrets: GH_TOKEN (PAT that may push to main past the ruleset),
 #          R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY.
 
 permissions:
   contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
@@ -28,8 +35,27 @@ env:
   R2_PUBLIC_BASE_URL: https://maps.ridi.bike/builds
 
 jobs:
-  prepare-version:
+  guard:
     runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Release from main only
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Releases run from main only (got $GITHUB_REF)."
+          exit 1
+
+  checks:
+    needs: guard
+    uses: ./.github/workflows/ci.yaml
+    permissions:
+      contents: read
+      pull-requests: read
+
+  prepare-version:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     outputs:
@@ -37,7 +63,7 @@ jobs:
       bump-commit-sha: ${{ steps.commit.outputs.commit-sha }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
           token: ${{ secrets.GH_TOKEN }}
@@ -59,7 +85,11 @@ jobs:
         run: |
           VERSION="${INPUT_VERSION:-$SEMVER_NEXT}"
           [[ "$VERSION" == v* ]] || VERSION="v$VERSION"
-          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "invalid version: $VERSION"; exit 1; }
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::invalid version: $VERSION"; exit 1; }
+          if git rev-parse -q --verify "refs/tags/$VERSION" > /dev/null; then
+            echo "::error::Tag $VERSION already exists. Pass a new version."
+            exit 1
+          fi
           echo "next=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Update workspace version
@@ -83,7 +113,8 @@ jobs:
 
       - name: Generate Release Notes
         run: |
-          git log $(git describe --tags --abbrev=0 2>/dev/null || echo HEAD^)..HEAD --pretty=format:"* %s" > RELEASE_NOTES.md
+          PREV_TAG="$(git describe --tags --abbrev=0 2>/dev/null || echo HEAD^)"
+          git log "$PREV_TAG..HEAD" --pretty=format:"* %s" > RELEASE_NOTES.md
 
       - name: Commit Version Update
         run: |
@@ -101,102 +132,35 @@ jobs:
 
       - name: Get commit SHA
         id: commit
-        run: echo "commit-sha=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
+        run: echo "commit-sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   build-rmdf-viewer:
     needs: prepare-version
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ needs.prepare-version.outputs.bump-commit-sha }}
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@master
+        # Installs the toolchain and components pinned in rust-toolchain.toml.
+        run: rustup toolchain install
+
+      - uses: oven-sh/setup-bun@v2
+
+      - uses: Swatinem/rust-cache@v2
         with:
-          targets: x86_64-unknown-linux-gnu
-          toolchain: stable
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v2
-        with:
-          version: 8
-          run_install: false
-
-      - name: Normalize Cargo.toml and Cargo.lock versions for caching
-        run: |
-          cp Cargo.toml _cargo.toml
-          cp Cargo.lock _cargo.lock
-          sed -i 's/^version = ".*"/version = "0.0.0"/' _cargo.toml
-          python <<'PY'
-          from pathlib import Path
-
-          workspace_packages = {
-              "ridi-router-cli",
-              "ridi-router-common",
-              "ridi-router-routing",
-              "ridi-router-tiles",
-          }
-
-          lock_path = Path("_cargo.lock")
-          lines = lock_path.read_text().splitlines()
-          normalized = []
-          in_workspace_package = False
-
-          for line in lines:
-              if line == "[[package]]":
-                  in_workspace_package = False
-              elif line.startswith('name = "'):
-                  name = line[len('name = "'):-1]
-                  in_workspace_package = name in workspace_packages
-              elif in_workspace_package and line.startswith('version = "'):
-                  line = 'version = "0.0.0"'
-                  in_workspace_package = False
-
-              normalized.append(line)
-
-          lock_path.write_text("\n".join(normalized) + "\n")
-          PY
-        shell: bash
-
-      - name: Cache cargo and build files
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry/
-            ~/.cargo/git/
-            target/
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/_cargo.lock', '**/_cargo.toml', 'rust-toolchain.toml') }}-rmdf-viewer
-          restore-keys: |
-            ${{ runner.os }}-cargo-${{ hashFiles('**/_cargo.lock', '**/_cargo.toml', 'rust-toolchain.toml') }}-rmdf-viewer
-
-      - name: Cache pnpm
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.local/share/pnpm/store
-            crates/ridi-router-cli/src/debug/rmdf_viewer/ui/node_modules
-          key: ${{ runner.os }}-pnpm
-          restore-keys: |
-            ${{ runner.os }}-pnpm
-
-      - name: Install node_modules
-        run: |
-          cd crates/ridi-router-cli/src/debug/rmdf_viewer/ui/
-          pnpm install
+          shared-key: release-rmdf-viewer
 
       - name: Build UI
+        working-directory: crates/ridi-router-cli/src/debug/rmdf_viewer/ui
         run: |
-          cd crates/ridi-router-cli/src/debug/rmdf_viewer/ui/
-          pnpm build
+          bun install --frozen-lockfile
+          bun run build
 
       - name: Build CLI with rmdf-viewer feature
-        run: cargo build --release --target x86_64-unknown-linux-gnu --package ridi-router-cli --features rmdf-viewer
+        run: cargo build --locked --release --target x86_64-unknown-linux-gnu --package ridi-router-cli --features rmdf-viewer
 
       - name: Prepare rmdf-viewer binary and create zip
         run: |
@@ -217,69 +181,27 @@ jobs:
     # Linux only: ridi-router-tiles uses Linux-only APIs (posix_fadvise,
     # sync_file_range, statvfs, std::os::unix), so no Windows/macOS builds.
     runs-on: ubuntu-22.04
+    timeout-minutes: 60
     env:
       TARGET: x86_64-unknown-linux-gnu
       NAME: linux-amd64
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ needs.prepare-version.outputs.bump-commit-sha }}
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@master
-        with:
-          targets: ${{ env.TARGET }}
-          toolchain: stable
-
-      - name: Normalize Cargo.toml and Cargo.lock versions for caching
+        # Installs the toolchain pinned in rust-toolchain.toml.
         run: |
-          cp Cargo.toml _cargo.toml
-          cp Cargo.lock _cargo.lock
-          sed -i 's/^version = ".*"/version = "0.0.0"/' _cargo.toml
-          python <<'PY'
-          from pathlib import Path
+          rustup toolchain install
+          rustup target add "$TARGET"
 
-          workspace_packages = {
-              "ridi-router-cli",
-              "ridi-router-common",
-              "ridi-router-routing",
-              "ridi-router-tiles",
-          }
-
-          lock_path = Path("_cargo.lock")
-          lines = lock_path.read_text().splitlines()
-          normalized = []
-          in_workspace_package = False
-
-          for line in lines:
-              if line == "[[package]]":
-                  in_workspace_package = False
-              elif line.startswith('name = "'):
-                  name = line[len('name = "'):-1]
-                  in_workspace_package = name in workspace_packages
-              elif in_workspace_package and line.startswith('version = "'):
-                  line = 'version = "0.0.0"'
-                  in_workspace_package = False
-
-              normalized.append(line)
-
-          lock_path.write_text("\n".join(normalized) + "\n")
-          PY
-        shell: bash
-
-      - name: Cache cargo and build files
-        uses: actions/cache@v4
+      - uses: Swatinem/rust-cache@v2
         with:
-          path: |
-            ~/.cargo/registry/
-            ~/.cargo/git/
-            target/
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/_cargo.lock', '**/_cargo.toml', 'rust-toolchain.toml') }}-release
-          restore-keys: |
-            ${{ runner.os }}-cargo-${{ hashFiles('**/_cargo.lock', '**/_cargo.toml', 'rust-toolchain.toml') }}-release
+          shared-key: release-release
 
       - name: Build
-        run: cargo build --release --package ridi-router-cli --target "$TARGET"
+        run: cargo build --locked --release --package ridi-router-cli --target "$TARGET"
 
       - name: Prepare binary and create zip
         run: |
@@ -302,7 +224,7 @@ jobs:
     env:
       APK: ridi-${{ needs.prepare-version.outputs.next_version }}.apk
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ needs.prepare-version.outputs.bump-commit-sha }}
 
@@ -316,9 +238,10 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+        # Installs the toolchain pinned in rust-toolchain.toml.
+        run: |
+          rustup toolchain install
+          rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
 
       - name: Install cargo-ndk
         uses: taiki-e/install-action@v2
@@ -387,6 +310,7 @@ jobs:
   create-release:
     needs: [prepare-version, build, build-rmdf-viewer, build-android]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
@@ -418,6 +342,7 @@ jobs:
   publish-android-r2:
     needs: [prepare-version, create-release]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       VERSION: ${{ needs.prepare-version.outputs.next_version }}
       SHA: ${{ needs.prepare-version.outputs.bump-commit-sha }}

@@ -145,8 +145,7 @@ pub fn haversine_batch(ref_lat: f32, ref_lon: f32, targets: &[(f32, f32)]) -> Ve
     let mut results = Vec::with_capacity(targets.len());
 
     // Process in chunks of 8
-    let chunks = targets.chunks_exact(8);
-    let remainder = chunks.remainder();
+    let (chunks, remainder) = targets.as_chunks::<8>();
 
     for chunk in chunks {
         let lats = f32x8::from([

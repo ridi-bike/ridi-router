@@ -542,61 +542,58 @@ impl NodeBounds {
 pub fn node_pass(pbfs: &PbfSet, set: &RankedSet, store: &Store) -> Result<NodeBounds> {
     let bounds = pbfs
         .par_blocks(KIND_NODE, "nodes")
-        .map_init(
-            || Vec::<u64>::new(),
-            |run, item| -> Result<NodeBounds> {
-                let (fi, bi, raw) = item?;
-                let block = Block::parse(&raw)?;
-                check_order(&block, bi, pbfs.ranges(fi))?;
-                let mut b = NodeBounds::empty();
-                // contiguous slot runs
-                let mut run_start = 0u64;
-                run.clear();
-                let mut cursor = SlotCursor::default();
-                let mut visit = |id: i64, lat: i32, lon: i32, b: &mut NodeBounds| -> Result<()> {
-                    b.add(lat, lon);
-                    if let Some(slot) = set.slot_seq(id, &mut cursor) {
-                        if !run.is_empty() && slot != run_start + run.len() as u64 {
-                            store.write_run(run_start, run)?;
-                            run.clear();
-                        }
-                        if run.is_empty() {
-                            run_start = slot;
-                        }
-                        run.push(enc_coord(lat, lon));
-                        b.stored += 1;
+        .map_init(Vec::<u64>::new, |run, item| -> Result<NodeBounds> {
+            let (fi, bi, raw) = item?;
+            let block = Block::parse(&raw)?;
+            check_order(&block, bi, pbfs.ranges(fi))?;
+            let mut b = NodeBounds::empty();
+            // contiguous slot runs
+            let mut run_start = 0u64;
+            run.clear();
+            let mut cursor = SlotCursor::default();
+            let mut visit = |id: i64, lat: i32, lon: i32, b: &mut NodeBounds| -> Result<()> {
+                b.add(lat, lon);
+                if let Some(slot) = set.slot_seq(id, &mut cursor) {
+                    if !run.is_empty() && slot != run_start + run.len() as u64 {
+                        store.write_run(run_start, run)?;
+                        run.clear();
                     }
-                    Ok(())
-                };
-                block.for_each_member(|field, bytes| -> Result<()> {
-                    match field {
-                        1 => {
-                            let (id, la, lo) = parse_node(bytes)?;
+                    if run.is_empty() {
+                        run_start = slot;
+                    }
+                    run.push(enc_coord(lat, lon));
+                    b.stored += 1;
+                }
+                Ok(())
+            };
+            block.for_each_member(|field, bytes| -> Result<()> {
+                match field {
+                    1 => {
+                        let (id, la, lo) = parse_node(bytes)?;
+                        visit(id, block.coord(la, true), block.coord(lo, false), &mut b)?;
+                    }
+                    2 => {
+                        let d = DenseNodes::parse(bytes)?;
+                        let (mut id, mut la, mut lo) = (0i64, 0i64, 0i64);
+                        for ((did, dla), dlo) in packed_sint(d.ids)
+                            .zip(packed_sint(d.lats))
+                            .zip(packed_sint(d.lons))
+                        {
+                            id += did;
+                            la += dla;
+                            lo += dlo;
                             visit(id, block.coord(la, true), block.coord(lo, false), &mut b)?;
                         }
-                        2 => {
-                            let d = DenseNodes::parse(bytes)?;
-                            let (mut id, mut la, mut lo) = (0i64, 0i64, 0i64);
-                            for ((did, dla), dlo) in packed_sint(d.ids)
-                                .zip(packed_sint(d.lats))
-                                .zip(packed_sint(d.lons))
-                            {
-                                id += did;
-                                la += dla;
-                                lo += dlo;
-                                visit(id, block.coord(la, true), block.coord(lo, false), &mut b)?;
-                            }
-                        }
-                        _ => {}
                     }
-                    Ok(())
-                })?;
-                if !run.is_empty() {
-                    store.write_run(run_start, run)?;
+                    _ => {}
                 }
-                Ok(b)
-            },
-        )
+                Ok(())
+            })?;
+            if !run.is_empty() {
+                store.write_run(run_start, run)?;
+            }
+            Ok(b)
+        })
         .try_reduce(NodeBounds::empty, |a, b| Ok(a.merge(b)))?;
     info!(
         "Nodes: {} total, {} stored (of {} needed)",

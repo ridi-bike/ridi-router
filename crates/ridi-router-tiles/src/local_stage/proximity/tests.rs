@@ -153,7 +153,7 @@ fn widened_prefilter_matches_reference_maths() {
             let b = prefilter_box(&compute_multipolygon_bbox(&mp), 500.0).unwrap();
             for _ in 0..300 {
                 let dlat = (rng.next() - 0.5) * 0.03;
-                let dlon = (rng.next() - 0.5) * 0.03 / (lat as f64).to_radians().cos();
+                let dlon = (rng.next() - 0.5) * 0.03 / lat.to_radians().cos();
                 let (plat, plon) = ((lat + dlat) as f32, (20.0 + dlon) as f32);
                 if polygon_distance_m(&mp, plat, plon) <= 500.0 {
                     assert!(in_box(&b, plat, plon), "lat {lat} point ({plat}, {plon})");

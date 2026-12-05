@@ -325,7 +325,7 @@ impl Navigator {
                 let discarded_choices = self
                     .discarded_fork_choices
                     .get_discarded_choices_for_point(&last_point)
-                    .map_or(Vec::new(), |d| d);
+                    .unwrap_or_default();
                 let fork_choices =
                     fork_choices.exclude_segments_where_points_in(&discarded_choices);
 

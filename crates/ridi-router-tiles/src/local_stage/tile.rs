@@ -35,6 +35,12 @@ macro_rules! span {
 #[cfg(not(feature = "hotpath"))]
 struct NoSpan;
 
+// Mirrors the hotpath span guard so `drop(g)` ends a measured section in both builds.
+#[cfg(not(feature = "hotpath"))]
+impl Drop for NoSpan {
+    fn drop(&mut self) {}
+}
+
 struct LocalLine {
     from: u32, // local point index
     to: u32,

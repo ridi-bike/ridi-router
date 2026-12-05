@@ -243,7 +243,7 @@ pub fn publish(request: PublishRequest) -> Result<()> {
     index.releases.push(release);
     index
         .releases
-        .sort_by(|a, b| b.format_version.cmp(&a.format_version));
+        .sort_by_key(|r| std::cmp::Reverse(r.format_version));
     store.put(&key(INDEX_KEY), &serde_json::to_vec_pretty(&index)?, &INDEX)?;
 
     println!("Published release {release_id} ({}).", key(INDEX_KEY));
@@ -324,7 +324,7 @@ fn upload_threads() -> usize {
 
 fn report_progress(counter: &AtomicUsize, total: usize, verb: &str) {
     let done = counter.fetch_add(1, Ordering::Relaxed) + 1;
-    if done % 500 == 0 || done == total {
+    if done.is_multiple_of(500) || done == total {
         println!("  {verb} {done}/{total}");
     }
 }

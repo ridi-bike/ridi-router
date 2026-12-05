@@ -95,10 +95,7 @@ impl Itinerary {
     }
 
     pub fn is_finished(&self, current: MapDataPointRef) -> bool {
-        if current == self.next && self.next == self.finish {
-            return true;
-        }
-        false
+        current == self.next && self.next == self.finish
     }
 
     pub fn check_set_next(&mut self, ctx: &RoutingContext<'_>, current: MapDataPointRef) -> bool {

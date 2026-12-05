@@ -370,11 +370,6 @@ pub struct RouteStatElement {
     pub percentage: f64,
 }
 
-#[derive(Serialize, Deserialize, Debug)]
-pub struct Point {
-    pub lat: f64,
-    pub lon: f64,
-}
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct RouteStats {
     pub len_m: f64,
@@ -657,7 +652,7 @@ impl Route {
         }
     }
 
-    pub fn iter(&self) -> std::slice::Iter<Segment> {
+    pub fn iter(&self) -> std::slice::Iter<'_, Segment> {
         self.route_segments.iter()
     }
 }

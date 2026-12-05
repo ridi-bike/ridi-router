@@ -1,4 +1,6 @@
+# Pinned so local builds, CI and releases use the same compiler and clippy lints.
+# Bump deliberately and fix any new clippy findings in the same PR.
 [toolchain]
-channel = "stable"
-components = ["rustfmt", "rust-src"]
+channel = "1.100.0"
+components = ["clippy", "rustfmt", "rust-src"]
 profile = "minimal"

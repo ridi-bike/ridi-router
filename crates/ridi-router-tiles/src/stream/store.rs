@@ -42,7 +42,7 @@ impl Store {
         if count * 8 <= budget_bytes {
             info!(
                 "Coordinate store: in memory ({} MB, budget {} MB)",
-                count * 8 >> 20,
+                (count * 8) >> 20,
                 budget_bytes >> 20
             );
             Ok(Store::Mem(MemStore::new(count)))
@@ -58,7 +58,7 @@ impl Store {
             info!(
                 "Coordinate store: file {:?} ({} MB > budget {} MB)",
                 path,
-                count * 8 >> 20,
+                (count * 8) >> 20,
                 budget_bytes >> 20
             );
             Ok(Store::File { file, path, count })
@@ -164,9 +164,10 @@ impl Resolver<'_> {
                 let k = count.div_ceil(chunk_slots).max(1);
                 info!(
                     "Chunked coordinate join: {k} chunk(s) of {} MB",
-                    chunk_slots * 8 >> 20
+                    (chunk_slots * 8) >> 20
                 );
                 // fills[c][fi] = (offset, len in u64s)
+                #[allow(clippy::type_complexity)]
                 let mut fills: Vec<(File, PathBuf, Vec<(AtomicU64, AtomicU64)>)> = Vec::new();
                 for c in 0..k - 1 {
                     let start = c * chunk_slots;
