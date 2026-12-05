@@ -63,7 +63,7 @@ jobs:
       bump-commit-sha: ${{ steps.commit.outputs.commit-sha }}
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           token: ${{ secrets.GH_TOKEN }}
@@ -125,7 +125,7 @@ jobs:
           git push origin main
 
       - name: Upload Release Notes
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: RELEASE_NOTES
           path: RELEASE_NOTES.md
@@ -139,7 +139,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.prepare-version.outputs.bump-commit-sha }}
 
@@ -171,7 +171,7 @@ jobs:
           zip "ridi-router-cli-rmdf-viewer-linux-amd64.zip" "ridi-router-cli-rmdf-viewer-linux-amd64"
 
       - name: Upload rmdf-viewer binary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: binary-rmdf-viewer-linux-amd64
           path: dist/*.zip
@@ -186,7 +186,7 @@ jobs:
       TARGET: x86_64-unknown-linux-gnu
       NAME: linux-amd64
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.prepare-version.outputs.bump-commit-sha }}
 
@@ -212,7 +212,7 @@ jobs:
           zip "ridi-router-cli-$NAME.zip" "ridi-router-cli-$NAME"
 
       - name: Upload binary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: binary-${{ env.NAME }}
           path: dist/*.zip
@@ -224,18 +224,18 @@ jobs:
     env:
       APK: ridi-${{ needs.prepare-version.outputs.next_version }}.apk
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.prepare-version.outputs.bump-commit-sha }}
 
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Install Rust toolchain
         # Installs the toolchain pinned in rust-toolchain.toml.
@@ -260,12 +260,12 @@ jobs:
         run: ./dev.sh rust-router android
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 10
 
@@ -274,7 +274,7 @@ jobs:
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
 
       - name: Cache pnpm store
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: ${{ runner.os }}-pnpm-mobile-${{ hashFiles('apps/ridi-mobile/pnpm-lock.yaml') }}
@@ -302,7 +302,7 @@ jobs:
           ls -la dist
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-apk
           path: dist/${{ env.APK }}
@@ -315,7 +315,7 @@ jobs:
       contents: write
     steps:
       - name: Download all artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: artifacts
 
@@ -327,7 +327,7 @@ jobs:
           cp artifacts/RELEASE_NOTES/RELEASE_NOTES.md .
 
       - name: Create Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.prepare-version.outputs.next_version }}
           name: Release ${{ needs.prepare-version.outputs.next_version }}
@@ -349,7 +349,7 @@ jobs:
       APK: ridi-${{ needs.prepare-version.outputs.next_version }}.apk
     steps:
       - name: Download APK
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: android-apk
           path: dist
