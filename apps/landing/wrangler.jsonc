@@ -1,0 +1,18 @@
+// Static landing page for ridi.bike, served from Workers static assets (no worker script).
+// Deployed by .github/workflows/landing.yaml on every push to main that touches apps/landing.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Same worker the ridi-apps Pulumi stack deployed, so the existing ridi.bike custom domain carries over.
+  "name": "ridi-prod-astro",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  "routes": [{ "pattern": "ridi.bike", "custom_domain": true }],
+  "workers_dev": false,
+  // No Workers observability/logs and no Wrangler usage metrics.
+  "observability": { "enabled": false },
+  "send_metrics": false
+}
