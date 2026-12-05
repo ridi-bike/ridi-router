@@ -113,7 +113,10 @@ jobs:
       - name: UniFFI bindings are up to date
         run: |
           ./dev.sh rust-router bindings
-          if ! git diff --exit-code -- apps/ridi-mobile/modules/ridi-router; then
+          # --porcelain also catches files the generator added or the PR deleted.
+          if [ -n "$(git status --porcelain -- apps/ridi-mobile/modules/ridi-router)" ]; then
+            git status --short -- apps/ridi-mobile/modules/ridi-router
+            git diff -- apps/ridi-mobile/modules/ridi-router
             echo "::error::Committed UniFFI bindings are stale. Run ./dev.sh rust-router bindings and commit the result."
             exit 1
           fi

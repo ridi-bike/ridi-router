@@ -16,11 +16,6 @@ on:
 permissions:
   contents: read
 
-# Queue deploys instead of cancelling one halfway through.
-concurrency:
-  group: landing-deploy
-  cancel-in-progress: false
-
 env:
   ASTRO_TELEMETRY_DISABLED: 1
   WRANGLER_SEND_METRICS: false
@@ -32,6 +27,11 @@ defaults:
 jobs:
   deploy:
     if: github.ref == 'refs/heads/main'
+    # Job level, so a skipped manual run from another branch never takes a main deploy's slot.
+    # Deploys queue instead of being cancelled halfway through.
+    concurrency:
+      group: landing-deploy
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:

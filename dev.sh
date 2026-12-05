@@ -663,9 +663,9 @@ cmd_rust_router_bindings() {
     mkdir -p "$kotlin_out" "$swift_out"
 
     cargo run -p ridi-router-mobile --features uniffi/cli --bin ridi-router-mobile-uniffi-bindgen -- \
-        generate "$RUST_ROUTER_UDL" --language kotlin --out-dir "$kotlin_out"
+        generate "$RUST_ROUTER_UDL" --no-format --language kotlin --out-dir "$kotlin_out"
     cargo run -p ridi-router-mobile --features uniffi/cli --bin ridi-router-mobile-uniffi-bindgen -- \
-        generate "$RUST_ROUTER_UDL" --language swift --out-dir "$swift_out"
+        generate "$RUST_ROUTER_UDL" --no-format --language swift --out-dir "$swift_out"
 
     rm -rf "$RUST_ROUTER_ANDROID_DIR/src/main/java/uniffi/ridi_router_mobile"
     mkdir -p "$RUST_ROUTER_ANDROID_DIR/src/main/java/uniffi/ridi_router_mobile"
