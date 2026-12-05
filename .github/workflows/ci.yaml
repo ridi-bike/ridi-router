@@ -4,8 +4,10 @@ name: CI
 # workflow builds those, and it runs this workflow first (workflow_call) as a gate.
 #
 # Jobs only run for the parts of the repo a PR touches. Every other trigger (manual, weekly, release)
-# runs all of them. The weekly run on main also keeps the main-branch caches warm, which PR runs
-# restore from, and catches new stable Rust / clippy releases breaking the build.
+# runs all of them. The weekly run on main keeps the main-branch caches warm, which PR runs restore
+# from (caches written by a PR are only visible to that PR).
+#
+# The Rust toolchain is pinned in rust-toolchain.toml, so new clippy lints only arrive when it is bumped.
 #
 # The `build` job is the only required status check (ruleset "default main"): it passes when every
 # job that ran passed, so skipped jobs never block a merge.
@@ -79,9 +81,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
+      - name: Install Rust toolchain
+        # Installs the toolchain and components pinned in rust-toolchain.toml.
+        run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@v2
         with:

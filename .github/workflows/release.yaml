@@ -113,7 +113,8 @@ jobs:
 
       - name: Generate Release Notes
         run: |
-          git log $(git describe --tags --abbrev=0 2>/dev/null || echo HEAD^)..HEAD --pretty=format:"* %s" > RELEASE_NOTES.md
+          PREV_TAG="$(git describe --tags --abbrev=0 2>/dev/null || echo HEAD^)"
+          git log "$PREV_TAG..HEAD" --pretty=format:"* %s" > RELEASE_NOTES.md
 
       - name: Commit Version Update
         run: |
@@ -131,7 +132,7 @@ jobs:
 
       - name: Get commit SHA
         id: commit
-        run: echo "commit-sha=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
+        run: echo "commit-sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   build-rmdf-viewer:
     needs: prepare-version
@@ -143,9 +144,8 @@ jobs:
           ref: ${{ needs.prepare-version.outputs.bump-commit-sha }}
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-unknown-linux-gnu
+        # Installs the toolchain and components pinned in rust-toolchain.toml.
+        run: rustup toolchain install
 
       - uses: oven-sh/setup-bun@v2
 
@@ -191,9 +191,10 @@ jobs:
           ref: ${{ needs.prepare-version.outputs.bump-commit-sha }}
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ env.TARGET }}
+        # Installs the toolchain pinned in rust-toolchain.toml.
+        run: |
+          rustup toolchain install
+          rustup target add "$TARGET"
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -237,9 +238,10 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+        # Installs the toolchain pinned in rust-toolchain.toml.
+        run: |
+          rustup toolchain install
+          rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
 
       - name: Install cargo-ndk
         uses: taiki-e/install-action@v2
