@@ -3,19 +3,19 @@
 //!
 //! Data flow (memory bounded independent of input size, except the explicitly modelled indexes):
 //!  1. index     – no blob index: type boundaries found by bisection over byte offsets
-//!                 (blob boundaries re-synchronised from any offset via the BlobHeader signature).
+//!     (blob boundaries re-synchronised from any offset via the BlobHeader signature).
 //!  2. relations – keep restriction + residential/military area relations (in memory, small).
 //!  3. ways      – routable ways and area(-member) ways are spilled to disk; their node ids are
-//!                 inserted into a roaring-style needed-node set.
+//!     inserted into a roaring-style needed-node set.
 //!  4. rank      – rank directory over the set; coordinate store (in memory if it fits the
-//!                 budget, else a file joined in slot-range chunks with sequential IO only).
+//!     budget, else a file joined in slot-range chunks with sequential IO only).
 //!  5. nodes     – needed node coordinates written to their rank slot; all-node bounds.
 //!  6. route     – spilled ways joined with coordinates and appended to per-region (0.5 deg)
-//!                 bucket files; restriction relations follow their member ways.
+//!     bucket files; restriction relations follow their member ways.
 //!  7. areas     – residential/military polygons assembled and appended to every region near
-//!                 their bbox (polygons touching > 16 regions go to one shared file instead).
+//!     their bbox (polygons touching > 16 regions go to one shared file instead).
 //!  8. tiles     – base regions grouped into jobs by size; each job runs the shared
-//!                 `local_stage` under a memory budget.
+//!     `local_stage` under a memory budget.
 //!  9. manifest  – from the in-memory tile results.
 //!
 //! Run settings: see `config`.

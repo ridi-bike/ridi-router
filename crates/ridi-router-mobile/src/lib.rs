@@ -28,8 +28,14 @@ struct RidiRouterError {
 #[derive(Debug, Serialize)]
 #[serde(untagged)]
 enum RidiRouterResult<T: Serialize> {
-    Ok { ok: AlwaysTrue, value: T },
-    Err { ok: AlwaysFalse, error: RidiRouterError },
+    Ok {
+        ok: AlwaysTrue,
+        value: T,
+    },
+    Err {
+        ok: AlwaysFalse,
+        error: RidiRouterError,
+    },
 }
 
 #[derive(Debug)]
@@ -63,7 +69,10 @@ pub fn generate_route_json(tiles_dir: String, request_json: String) -> String {
     }
 }
 
-fn generate_route_json_inner(tiles_dir: &str, request_json: &str) -> Result<String, RidiRouterError> {
+fn generate_route_json_inner(
+    tiles_dir: &str,
+    request_json: &str,
+) -> Result<String, RidiRouterError> {
     let tiles_dir = validate_tiles_dir(tiles_dir)?;
 
     let request = serde_json::from_str::<RouteRequest>(request_json).map_err(|error| {
@@ -119,7 +128,9 @@ fn validate_tiles_dir(tiles_dir: &str) -> Result<PathBuf, RidiRouterError> {
     }
 
     if !path.is_dir() {
-        return Err(invalid(format!("tiles_dir is not a directory: {tiles_dir}")));
+        return Err(invalid(format!(
+            "tiles_dir is not a directory: {tiles_dir}"
+        )));
     }
 
     let manifest_path = path.join("manifest.json");

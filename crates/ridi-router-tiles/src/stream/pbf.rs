@@ -733,7 +733,7 @@ fn read_blob_raw(file: &File, offset: u64, size: u32) -> Result<Vec<u8>> {
             1 => raw = Some(v.bytes()),
             2 => raw_size = v.int() as usize,
             3 => zlib = Some(v.bytes()),
-            4 | 5 | 6 | 7 => {
+            4..=7 => {
                 bail!("Unsupported blob compression (field {f}); only raw and zlib are supported")
             }
             _ => {}

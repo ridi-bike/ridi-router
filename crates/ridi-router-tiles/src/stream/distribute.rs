@@ -64,18 +64,18 @@ pub fn distribute_ways(
             let mut local_members: Vec<(u64, Vec<u32>)> = Vec::new();
             let (mut nw, mut nr, mut nm) = (0u64, 0u64, 0u64);
             while pos < frame.len() {
-                let id = get_uvarint(&frame, &mut pos);
+                let id = get_uvarint(frame, &mut pos);
                 let tags_start = pos;
                 let mut tmp = Vec::new();
-                copy_way_tags(&frame, &mut pos, &mut tmp);
+                copy_way_tags(frame, &mut pos, &mut tmp);
                 let tags_end = pos;
-                let n = get_uvarint(&frame, &mut pos) as usize;
+                let n = get_uvarint(frame, &mut pos) as usize;
                 ids.clear();
                 coords.clear();
                 regions.clear();
                 let mut acc = 0i64;
                 for _ in 0..n {
-                    acc += get_svarint(&frame, &mut pos);
+                    acc += get_svarint(frame, &mut pos);
                     ids.push(acc);
                     let c = dec_coord(frame_coords[ci]);
                     ci += 1;
@@ -326,6 +326,7 @@ impl PolyEmitter<'_> {
 
 /// Build residential / military polygons from closed area ways and area relations and
 /// distribute them to the regions that hold routable data near them.
+#[allow(clippy::too_many_arguments)]
 #[hotpath::measure]
 pub fn distribute_polygons(
     spill: &SpillReader,
@@ -358,15 +359,15 @@ pub fn distribute_polygons(
             let mut local_members = Vec::new();
             let mut pos = 0;
             while pos < frame.len() {
-                let id = get_uvarint(&frame, &mut pos);
+                let id = get_uvarint(frame, &mut pos);
                 let flags = frame[pos];
                 pos += 1;
-                let n = get_uvarint(&frame, &mut pos) as usize;
+                let n = get_uvarint(frame, &mut pos) as usize;
                 let mut acc = 0i64;
                 let mut first = 0i64;
                 let mut coords = Vec::with_capacity(n);
                 for i in 0..n {
-                    acc += get_svarint(&frame, &mut pos);
+                    acc += get_svarint(frame, &mut pos);
                     if i == 0 {
                         first = acc;
                     }

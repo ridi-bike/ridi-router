@@ -521,7 +521,7 @@ pub fn run(input: &LocalStageInput<'_>, phase: &mut dyn FnMut(&str)) -> Result<L
                             stats.malformed_or_unresolved_relations;
                     }
                     let n = written.fetch_add(1, Ordering::Relaxed) + 1;
-                    if n % 2000 == 0 {
+                    if n.is_multiple_of(2000) {
                         info!("Tile writing progress: {}/{}", n, tiles.len());
                     }
                     // Hand the bytes to the writer threads (blocks when they are behind, which
