@@ -1,0 +1,104 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+/* Palette taken from the Ridi app's map style (apps/ridi-mobile/src/map/ridiMapStyle.ts). */
+:root {
+  --paper: #f6eedc;
+  --paper-2: #efe3c6;
+  --surface: #fffaf0;
+  --ink: #1d2525;
+  --ink-2: #4d4a3f;
+  --line: rgb(29 37 37 / 0.14);
+  --sand: #dcb372;
+  --teal: #386666;
+  --teal-deep: #223f3f;
+  --forest: #535d36;
+  --road: #c76b24;
+  --road-2: #9e541c;
+  --brand: #f75835;
+  --brand-ink: #ffffff;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #121a1a;
+    --paper-2: #182323;
+    --surface: #1c2828;
+    --ink: #f3e7cf;
+    --ink-2: #b9ae95;
+    --line: rgb(243 231 207 / 0.14);
+    --teal-deep: #0d1717;
+    --brand: #ff6a47;
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --font-sans: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-line: var(--line);
+  --color-sand: var(--sand);
+  --color-teal: var(--teal);
+  --color-teal-deep: var(--teal-deep);
+  --color-forest: var(--forest);
+  --color-road: var(--road);
+  --color-road-2: var(--road-2);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 5rem;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--brand);
+  color: var(--brand-ink);
+}
+
+/* Faint contour lines, like a topo map. */
+.topo {
+  background-image: url("/topo.svg");
+  background-size: 900px auto;
+  background-repeat: repeat;
+}
+
+@media (prefers-color-scheme: dark) {
+  .topo {
+    background-image: url("/topo-dark.svg");
+  }
+}
+
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .route-draw {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: draw 2.4s 0.4s ease-out forwards;
+  }
+  @keyframes draw {
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+}

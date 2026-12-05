@@ -1,0 +1,28 @@
+---
+// Narrow reading layout for articles and legal pages.
+import Layout from "./Layout.astro";
+import Container from "../components/Container.astro";
+import Prose from "../components/Prose.astro";
+
+interface Props {
+  title: string;
+  description?: string;
+  eyebrow?: string;
+  back?: { href: string; label: string };
+}
+const { title, description, eyebrow, back } = Astro.props;
+---
+
+<Layout title={`${title} · Ridi`} description={description}>
+  <main class="topo border-b border-line">
+    <Container class="py-14 md:py-20">
+      <article class="mx-auto max-w-3xl rounded-[32px] border border-line bg-surface px-5 py-10 sm:px-12 sm:py-14">
+        {back && <a href={back.href} class="text-sm font-medium text-ink-2 hover:text-brand">← {back.label}</a>}
+        {eyebrow && <p class="eyebrow mt-6">{eyebrow}</p>}
+        <Prose>
+          <slot />
+        </Prose>
+      </article>
+    </Container>
+  </main>
+</Layout>

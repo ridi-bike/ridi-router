@@ -1,0 +1,52 @@
+---
+import Container from "./Container.astro";
+import Wordmark from "./Wordmark.astro";
+import Github from "./icons/github.astro";
+import { site } from "../site";
+
+const links = [
+  { href: "/#how-it-works", label: "How it works" },
+  { href: "/#on-device", label: "On-device" },
+  { href: "/#open-source", label: "Open source" },
+  { href: "/#builder", label: "About" },
+  { href: "/articles", label: "Articles" },
+];
+---
+
+<header class="sticky top-0 z-50 border-b border-line bg-paper/85 backdrop-blur-md">
+  <Container class="flex h-16 items-center justify-between gap-6">
+    <a href="/" class="flex items-center gap-2" aria-label="Ridi home">
+      <Wordmark class="h-7 w-auto" />
+    </a>
+    <nav class="hidden items-center gap-7 text-sm font-medium md:flex">
+      {links.map((l) => <a href={l.href} class="text-ink-2 transition-colors hover:text-ink">{l.label}</a>)}
+    </nav>
+    <div class="flex items-center gap-2">
+      <a
+        href={site.repo}
+        class="hidden items-center gap-2 rounded-full border border-line px-4 py-2 text-sm font-medium transition-colors hover:border-ink sm:inline-flex"
+      >
+        <Github class="size-4 fill-current" /> GitHub
+      </a>
+      <details class="relative md:hidden">
+        <summary
+          class="flex size-10 cursor-pointer list-none items-center justify-center rounded-full border border-line [&::-webkit-details-marker]:hidden"
+          aria-label="Menu"
+        >
+          <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+            ><path d="M4 7h16M4 12h16M4 17h16"></path></svg
+          >
+        </summary>
+        <div class="absolute right-0 mt-2 w-56 rounded-2xl border border-line bg-surface p-2 shadow-xl">
+          {
+            [...links, { href: site.repo, label: "GitHub" }].map((l) => (
+              <a href={l.href} class="block rounded-xl px-4 py-3 text-sm font-medium hover:bg-paper-2">
+                {l.label}
+              </a>
+            ))
+          }
+        </div>
+      </details>
+    </div>
+  </Container>
+</header>

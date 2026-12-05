@@ -1,0 +1,123 @@
+---
+// A drawn (not screenshotted) Ridi "Route review" screen. Map colors come from the app's map style,
+// route and UI colors from apps/ridi-mobile/app/(tabs)/index.tsx.
+interface Props {
+  class?: string;
+}
+const { class: className } = Astro.props;
+---
+
+<div class:list={["relative", className]}>
+  <div
+    class="relative mx-auto aspect-[300/620] w-full max-w-[300px] rounded-[44px] border-[10px] border-[#151b1b] bg-[#151b1b] shadow-[0_40px_80px_-30px_rgb(34_63_63/0.6)]"
+  >
+    <svg viewBox="0 0 300 620" class="block size-full overflow-hidden rounded-[34px]" role="img"
+      aria-label="Ridi app showing five generated routes between Sigulda and Cēsis, the second one selected">
+      <defs>
+        <clipPath id="screen"><rect width="300" height="620" rx="34"></rect></clipPath>
+        <filter id="shadow" x="-20%" y="-20%" width="140%" height="160%">
+          <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#0f172a" flood-opacity="0.22"></feDropShadow>
+        </filter>
+      </defs>
+      <g clip-path="url(#screen)">
+        <!-- land -->
+        <rect width="300" height="620" fill="#DCB372"></rect>
+        <!-- fields + forest -->
+        <path d="M-10 250 C 40 230 70 260 110 245 C 140 235 150 280 120 300 C 90 320 30 330 -10 310 Z" fill="#A39245" opacity="0.7"></path>
+        <path d="M150 300 C 190 280 240 300 260 330 C 280 360 240 390 200 380 C 160 372 130 330 150 300 Z" fill="#535D36" opacity="0.9"></path>
+        <path d="M200 120 C 240 100 300 110 310 150 L 310 230 C 280 240 250 220 230 200 C 205 180 180 140 200 120 Z" fill="#535D36" opacity="0.9"></path>
+        <path d="M20 360 C 60 350 90 380 80 410 C 70 440 20 450 -10 430 L -10 370 Z" fill="#535D36" opacity="0.85"></path>
+        <path d="M110 170 C 130 160 160 175 155 195 C 150 215 115 215 105 200 C 98 188 100 176 110 170 Z" fill="#A39245" opacity="0.7"></path>
+        <path d="M180 430 C 210 420 250 440 245 470 C 240 500 190 500 175 480 C 165 465 165 440 180 430 Z" fill="#A39245" opacity="0.6"></path>
+        <!-- river + lake -->
+        <path d="M-10 190 C 40 200 60 230 70 280 C 80 330 120 350 150 400 C 175 440 170 500 210 560 C 230 590 260 610 310 620" fill="none" stroke="#386666" stroke-width="6" stroke-linecap="round"></path>
+        <path d="M240 520 C 270 505 310 510 310 540 L 310 600 C 280 605 245 590 235 565 C 228 545 228 528 240 520 Z" fill="#386666"></path>
+        <!-- road network -->
+        <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M-10 470 C 60 440 120 420 170 380 C 220 340 250 280 310 250" stroke="#C76B24" stroke-width="3.2"></path>
+          <path d="M40 620 C 60 540 90 470 100 400 C 110 330 140 260 180 200 C 210 150 240 100 260 -10" stroke="#9E541C" stroke-width="2.2"></path>
+          <path d="M-10 330 C 40 320 90 330 130 300 C 170 270 200 240 250 230" stroke="#9E541C" stroke-width="1.8"></path>
+          <path d="M60 140 C 90 180 120 230 125 300" stroke="#875D2B" stroke-width="1.3" stroke-dasharray="3 3"></path>
+          <path d="M150 520 C 170 470 200 440 260 420 C 280 412 300 400 310 390" stroke="#875D2B" stroke-width="1.3" stroke-dasharray="3 3"></path>
+          <path d="M210 330 C 230 300 270 290 300 300" stroke="#75666B" stroke-width="1.2"></path>
+        </g>
+        <!-- muted alternatives: #64748b, width 4, opacity .45 -->
+        <g fill="none" stroke="#64748b" stroke-width="4" stroke-opacity="0.45" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M78 408 C 110 390 160 380 175 340 C 190 300 200 250 222 214"></path>
+          <path d="M78 408 C 60 360 70 320 110 290 C 150 262 180 250 222 214"></path>
+          <path d="M78 408 C 120 420 190 410 230 370 C 270 330 260 260 222 214"></path>
+          <path d="M78 408 C 95 350 110 300 140 260 C 160 232 190 225 222 214"></path>
+        </g>
+        <!-- selected route: #16a34a, width 7 -->
+        <path d="M78 408 C 70 380 40 360 45 320 C 50 285 90 300 120 270 C 150 240 130 200 165 190 C 195 182 205 225 222 214"
+          fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"></path>
+        <path class="route-draw" pathLength="1"
+          d="M78 408 C 70 380 40 360 45 320 C 50 285 90 300 120 270 C 150 240 130 200 165 190 C 195 182 205 225 222 214"
+          fill="none" stroke="#16a34a" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"></path>
+        <!-- markers -->
+        <g transform="translate(78 408)">
+          <path d="M-7 -6 L0 6 L7 -6 Z" fill="#22c55e"></path>
+          <circle cy="-20" r="16" fill="#22c55e" stroke="#fff" stroke-width="2.5"></circle>
+          <path d="M-4 -27 L7 -20 L-4 -13 Z" fill="#fff"></path>
+        </g>
+        <g transform="translate(222 214)">
+          <path d="M-7 -6 L0 6 L7 -6 Z" fill="#16a34a"></path>
+          <circle cy="-20" r="16" fill="#16a34a" stroke="#fff" stroke-width="2.5"></circle>
+          <path d="M-4 -29 L-4 -11 M-4 -29 L7 -25 L-4 -21" stroke="#fff" stroke-width="2.4" fill="#fff" stroke-linejoin="round"></path>
+        </g>
+        <!-- place labels -->
+        <g font-family="Space Grotesk, sans-serif" font-weight="600" fill="#333" stroke="#DCB372" stroke-width="3" paint-order="stroke">
+          <text x="98" y="404" font-size="11">Sigulda</text>
+          <text x="236" y="236" font-size="11">Cēsis</text>
+          <text x="150" y="360" font-size="9" fill="#4C4C4C" font-weight="500">Gauja</text>
+        </g>
+
+        <!-- top drawer: Route review -->
+        <g filter="url(#shadow)">
+          <path d="M10 0 H290 V128 a22 22 0 0 1 -22 22 H32 a22 22 0 0 1 -22 -22 Z" fill="#ffffff" stroke="#e2e8f0"></path>
+        </g>
+        <g font-family="Space Grotesk, sans-serif">
+          <text x="26" y="58" font-size="19" font-weight="600" fill="#0f172a">Route review</text>
+          <text x="26" y="80" font-size="11.5" fill="#64748b">Sigulda → Cēsis</text>
+          <text x="26" y="106" font-size="10.5" fill="#64748b">Rule: ADV</text>
+          <text x="26" y="124" font-size="10.5" fill="#64748b">5 routes · 612 km</text>
+          <circle cx="268" cy="54" r="13" fill="#f8fafc"></circle>
+          <path d="M263 49 L273 59 M273 49 L263 59" stroke="#0f172a" stroke-width="1.6" stroke-linecap="round"></path>
+        </g>
+        <!-- status bar -->
+        <g font-family="Space Grotesk, sans-serif" font-size="11" font-weight="600" fill="#0f172a">
+          <text x="30" y="24">9:41</text>
+          <rect x="250" y="15" width="20" height="10" rx="2.5" fill="none" stroke="#0f172a" stroke-width="1.2"></rect>
+          <rect x="252" y="17" width="13" height="6" rx="1" fill="#0f172a"></rect>
+        </g>
+
+        <!-- route card -->
+        <g filter="url(#shadow)">
+          <rect x="16" y="440" width="268" height="104" rx="22" fill="#ffffff" stroke="#e2e8f0"></rect>
+        </g>
+        <g font-family="Space Grotesk, sans-serif">
+          <text x="34" y="470" font-size="15" font-weight="600" fill="#0f172a">Route 2</text>
+          <text x="34" y="490" font-size="10.5" fill="#64748b">128 km · score 7.4 · 212 junctions</text>
+          <text x="34" y="507" font-size="10.5" fill="#64748b">unclassified 41%</text>
+          <rect x="34" y="516" width="232" height="18" rx="9" fill="#f1f5f9"></rect>
+          <text x="150" y="529" font-size="9.5" font-weight="600" fill="#0f172a" text-anchor="middle">Download GPX</text>
+        </g>
+        <g fill="#0f172a">
+          <circle cx="138" cy="556" r="2.5" opacity="0.25"></circle>
+          <circle cx="146" cy="556" r="2.5"></circle>
+          <circle cx="154" cy="556" r="2.5" opacity="0.25"></circle>
+          <circle cx="162" cy="556" r="2.5" opacity="0.25"></circle>
+        </g>
+
+        <!-- tab bar -->
+        <rect y="572" width="300" height="48" fill="#f8fafc"></rect>
+        <line x1="0" x2="300" y1="572" y2="572" stroke="#e2e8f0"></line>
+        <g font-family="Space Grotesk, sans-serif" font-size="10.5" font-weight="600" text-anchor="middle">
+          <text x="60" y="598" fill="#2563eb">Ride</text>
+          <text x="150" y="598" fill="#64748b">Data</text>
+          <text x="240" y="598" fill="#64748b">Settings</text>
+        </g>
+      </g>
+    </svg>
+  </div>
+</div>

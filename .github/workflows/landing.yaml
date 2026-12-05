@@ -1,0 +1,60 @@
+name: Landing page
+
+# Builds the ridi.bike landing page (apps/landing) on PRs and deploys it to Cloudflare on every push
+# to main, but only when the landing page (or this workflow) changed.
+# Needs repository secrets CLOUDFLARE_API_TOKEN (account: Workers Scripts Edit; ridi.bike zone:
+# Workers Routes Edit, DNS Edit, Zone Read) and CLOUDFLARE_ACCOUNT_ID.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - apps/landing/**
+      - .github/workflows/landing.yaml
+  push:
+    branches: [main]
+    paths:
+      - apps/landing/**
+      - .github/workflows/landing.yaml
+  workflow_dispatch:
+
+concurrency:
+  group: landing-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ASTRO_TELEMETRY_DISABLED: 1
+  WRANGLER_SEND_METRICS: false
+
+defaults:
+  run:
+    working-directory: apps/landing
+
+jobs:
+  build-deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: apps/landing/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm build
+
+      - name: Deploy to Cloudflare
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: pnpm exec wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

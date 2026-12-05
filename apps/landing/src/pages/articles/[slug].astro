@@ -1,0 +1,21 @@
+---
+import { getCollection, render } from "astro:content";
+import Page from "../../layouts/Page.astro";
+
+export async function getStaticPaths() {
+  const articles = await getCollection("articles");
+  return articles.map((article) => ({ params: { slug: article.data.slug }, props: { article } }));
+}
+
+const { article } = Astro.props;
+const { Content } = await render(article);
+---
+
+<Page
+  title={article.data.title}
+  description={article.data.description}
+  eyebrow={article.data.publish_date.toISOString().slice(0, 10)}
+  back={{ href: "/articles", label: "All articles" }}
+>
+  <Content />
+</Page>

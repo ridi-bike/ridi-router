@@ -1,0 +1,58 @@
+---
+import Page from "../layouts/Page.astro";
+import { site } from "../site";
+---
+
+<Page title="Privacy policy" description="How Ridi handles your data" eyebrow="Last updated: 2026-12-05">
+  <h1>Privacy policy</h1>
+  <p>
+    This policy explains what data Ridi ("we", "us") handles when you use the Ridi app and this website. The short
+    version: routes are generated on your phone, there is no account, and we don't run analytics or ads.
+  </p>
+
+  <h2>1. The Ridi app</h2>
+  <h3>Data that stays on your phone</h3>
+  <ul>
+    <li>Your location, used to centre the map and as a route start. It is processed on the device only.</li>
+    <li>Your route plans and generated routes, including start and finish points.</li>
+    <li>Downloaded map and routing data.</li>
+  </ul>
+  <p>None of this is sent to us. Uninstalling the app or clearing its data deletes it.</p>
+
+  <h3>Downloads</h3>
+  <p>
+    The app downloads map and routing data from <code>maps.ridi.bike</code>, hosted on Cloudflare, and map label fonts
+    from <code>fonts.openmaptiles.org</code>. Like any web request, these servers see your IP address and which files
+    were requested. We don't combine this with anything else or use it to identify you.
+  </p>
+
+  <h3>Exported routes</h3>
+  <p>When you export a route as GPX, it goes wherever you choose to share or save it.</p>
+
+  <h2>2. This website</h2>
+  <ul>
+    <li>No cookies, no analytics and no ad tracking.</li>
+    <li>The site is served by Cloudflare, which keeps standard request logs (such as IP address and pages requested).</li>
+    <li>Fonts are loaded from Google Fonts, which receives your IP address when you load a page.</li>
+  </ul>
+
+  <h2>3. Email</h2>
+  <p>
+    If you email us, we use your address and message only to reply to you, and delete them on request.
+  </p>
+
+  <h2>4. Your rights</h2>
+  <p>
+    Under the GDPR you can ask what data we hold about you, and ask us to correct or delete it. Since the app keeps
+    your data on your device, in most cases there is nothing on our side to delete.
+  </p>
+
+  <h2>5. Age</h2>
+  <p>Ridi is not intended for children under 16.</p>
+
+  <h2>6. Changes</h2>
+  <p>We will post changes to this policy on this page with a new "last updated" date.</p>
+
+  <h2>7. Contact</h2>
+  <p>For privacy questions: <a href={`mailto:${site.email}`}>{site.email}</a></p>
+</Page>

@@ -1,0 +1,79 @@
+---
+import Page from "../layouts/Page.astro";
+import { site } from "../site";
+---
+
+<Page title="Terms of Service" description="Terms for using Ridi" eyebrow="Last updated: 2026-12-05">
+  <h1>Terms of Service</h1>
+
+  <h2>1. Acceptance of terms</h2>
+  <p>
+    By using Ridi ("the App"), you agree to these legally binding terms. If you disagree, you must stop using the App.
+  </p>
+
+  <h2>2. Route generation</h2>
+  <p>Ridi suggests routes based on OpenStreetMap (OSM) data. The routes are generated on your device.</p>
+  <ul>
+    <li>We make reasonable efforts to avoid suggesting private or prohibited roads.</li>
+    <li>All routes are suggestions only. Actual road conditions may differ.</li>
+  </ul>
+
+  <h2>3. Important disclaimers</h2>
+  <h3>a. No warranty of accuracy</h3>
+  <p>Route quality depends entirely on the accuracy of OSM data. We cannot guarantee that routes will be:</p>
+  <ul>
+    <li>Safe or legal for riding</li>
+    <li>Free from obstructions or hazards</li>
+    <li>Suitable for your skill level or bike</li>
+  </ul>
+  <h3>b. No liability</h3>
+  <p>You use all routes at your own risk. We expressly disclaim responsibility for:</p>
+  <ul>
+    <li>Any accidents, injuries or damages</li>
+    <li>Route inaccuracies or omissions</li>
+    <li>Unexpected road conditions (construction, closures, etc.)</li>
+    <li>Trespassing on private property</li>
+  </ul>
+
+  <h2>4. Your responsibilities</h2>
+  <p>You agree to:</p>
+  <ul>
+    <li>Independently verify all routes before riding</li>
+    <li>Obey all traffic laws and respect private property</li>
+    <li>Wear proper safety gear and ride within your abilities</li>
+    <li>Not hold Ridi liable for any consequences of using a route</li>
+  </ul>
+
+  <h2>5. Limitation of liability</h2>
+  <p>To the fullest extent permitted by applicable law:</p>
+  <ul>
+    <li>Ridi disclaims all liability for any damages, losses or injuries arising from use of the App or its routes.</li>
+    <li>This includes direct, indirect, incidental, special, consequential or punitive damages.</li>
+  </ul>
+  <p>
+    You expressly agree that all route use is at your sole risk, that you are responsible for verifying route safety
+    and legality, and that Ridi provides routes "as is", without representations or warranties.
+  </p>
+
+  <h2>6. Data and privacy</h2>
+  <p>
+    Your use of the App is subject to our <a href="/privacy">Privacy Policy</a>. Route plans and generated routes are
+    stored on your device and are not sent to us.
+  </p>
+
+  <h2>7. Open-source software</h2>
+  <p>
+    The Ridi routing engine and app are open source. Their source code is available under the license in the
+    <a href={site.repo}>ridi-router repository</a>; that license governs your use of the source code.
+  </p>
+
+  <h2>8. General provisions</h2>
+  <ul>
+    <li>We may change these terms with notice on this page.</li>
+    <li>These terms are governed by Latvian law.</li>
+    <li>Any disputes must be resolved in Latvia.</li>
+  </ul>
+
+  <h2>9. Contact</h2>
+  <p>For questions: <a href={`mailto:${site.email}`}>{site.email}</a></p>
+</Page>

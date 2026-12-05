@@ -1,0 +1,48 @@
+---
+import Container from "./Container.astro";
+import Wordmark from "./Wordmark.astro";
+import Github from "./icons/github.astro";
+import Reddit from "./icons/reddit.astro";
+import Bluesky from "./icons/bluesky.astro";
+import { site } from "../site";
+---
+
+<footer class="border-t border-line bg-paper-2">
+  <Container class="grid gap-10 py-12 md:grid-cols-[1.4fr_1fr_1fr]">
+    <div class="space-y-4">
+      <Wordmark class="h-8 w-auto" />
+      <p class="max-w-sm text-sm text-ink-2">
+        Motorcycle routes generated on your phone from OpenStreetMap data. Built by a rider, for riders, in the open.
+      </p>
+      <div class="flex gap-3">
+        <a href={site.repo} aria-label="GitHub" class="rounded-full border border-line p-2 hover:border-ink"
+          ><Github class="size-5 fill-current" /></a
+        >
+        <a href={site.reddit} aria-label="Reddit" class="rounded-full border border-line p-2 hover:border-ink"
+          ><Reddit class="size-5 fill-current" /></a
+        >
+        <a href={site.bluesky} aria-label="Bluesky" class="rounded-full border border-line p-2 hover:border-ink"
+          ><Bluesky class="size-5 fill-current" /></a
+        >
+      </div>
+    </div>
+    <div class="space-y-3 text-sm">
+      <p class="eyebrow">Ridi</p>
+      <a class="block hover:text-brand" href="/#how-it-works">How it works</a>
+      <a class="block hover:text-brand" href="/#on-device">On-device routing</a>
+      <a class="block hover:text-brand" href="/articles">Articles</a>
+      <a class="block hover:text-brand" href={`mailto:${site.email}`}>{site.email}</a>
+    </div>
+    <div class="space-y-3 text-sm">
+      <p class="eyebrow">Legal</p>
+      <a class="block hover:text-brand" href="/tos">Terms of Service</a>
+      <a class="block hover:text-brand" href="/privacy">Privacy policy</a>
+      <p class="pt-2 text-xs text-ink-2">
+        Map data © <a class="underline" href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.
+      </p>
+    </div>
+  </Container>
+  <Container class="border-t border-line py-5 text-xs text-ink-2">
+    © {new Date().getFullYear()} Ridi
+  </Container>
+</footer>
