@@ -1,16 +1,11 @@
-name: Landing page
+name: Deploy landing page
 
-# Builds the ridi.bike landing page (apps/landing) on PRs and deploys it to Cloudflare on every push
-# to main, but only when the landing page (or this workflow) changed.
+# Deploys the ridi.bike landing page (apps/landing) to Cloudflare on every push to main that
+# changes it. PR checks (astro check, build, wrangler dry run) live in ci.yaml.
 # Needs repository secrets CLOUDFLARE_API_TOKEN (account: Workers Scripts Edit; ridi.bike zone:
 # Workers Routes Edit, DNS Edit, Zone Read) and CLOUDFLARE_ACCOUNT_ID.
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - apps/landing/**
-      - .github/workflows/landing.yaml
   push:
     branches: [main]
     paths:
@@ -18,9 +13,13 @@ on:
       - .github/workflows/landing.yaml
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+# Queue deploys instead of cancelling one halfway through.
 concurrency:
-  group: landing-${{ github.ref }}
-  cancel-in-progress: true
+  group: landing-deploy
+  cancel-in-progress: false
 
 env:
   ASTRO_TELEMETRY_DISABLED: 1
@@ -31,18 +30,21 @@ defaults:
     working-directory: apps/landing
 
 jobs:
-  build-deploy:
+  deploy:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://ridi.bike
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: pnpm/action-setup@v4
         with:
           version: 10
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: pnpm
@@ -53,7 +55,6 @@ jobs:
       - run: pnpm build
 
       - name: Deploy to Cloudflare
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: pnpm exec wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

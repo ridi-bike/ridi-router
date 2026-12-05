@@ -1,0 +1,231 @@
+name: CI
+
+# Checks for pull requests. Nothing here builds release artifacts or the Android app: the release
+# workflow builds those, and it runs this workflow first (workflow_call) as a gate.
+#
+# Jobs only run for the parts of the repo a PR touches. Every other trigger (manual, weekly, release)
+# runs all of them. The weekly run on main also keeps the main-branch caches warm, which PR runs
+# restore from, and catches new stable Rust / clippy releases breaking the build.
+#
+# The `build` job is the only required status check (ruleset "default main"): it passes when every
+# job that ran passed, so skipped jobs never block a merge.
+
+on:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+  schedule:
+    - cron: '17 4 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+  ASTRO_TELEMETRY_DISABLED: 1
+  WRANGLER_SEND_METRICS: false
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      rust: ${{ github.event_name != 'pull_request' || steps.filter.outputs.rust == 'true' }}
+      viewer-ui: ${{ github.event_name != 'pull_request' || steps.filter.outputs.viewer-ui == 'true' }}
+      mobile: ${{ github.event_name != 'pull_request' || steps.filter.outputs.mobile == 'true' }}
+      landing: ${{ github.event_name != 'pull_request' || steps.filter.outputs.landing == 'true' }}
+      workflows: ${{ github.event_name != 'pull_request' || steps.filter.outputs.workflows == 'true' }}
+    steps:
+      - uses: dorny/paths-filter@v3
+        id: filter
+        if: github.event_name == 'pull_request'
+        with:
+          filters: |
+            rust:
+              - crates/**
+              - Cargo.toml
+              - Cargo.lock
+              - rust-toolchain.toml
+              - rule-examples/**
+              - dev.sh
+              # committed UniFFI bindings, checked against the Rust crate
+              - apps/ridi-mobile/modules/ridi-router/**
+              - .github/workflows/ci.yaml
+            viewer-ui:
+              - crates/ridi-router-cli/src/debug/rmdf_viewer/ui/**
+              - .github/workflows/ci.yaml
+            mobile:
+              - apps/ridi-mobile/**
+              - .github/workflows/ci.yaml
+            landing:
+              - apps/landing/**
+              - .github/workflows/ci.yaml
+            workflows:
+              - .github/**
+
+  rust:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci
+
+      # The rmdf-viewer feature embeds ui/dist at compile time, so --all-features needs it built.
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Build rmdf-viewer UI
+        working-directory: crates/ridi-router-cli/src/debug/rmdf_viewer/ui
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+
+      - name: rustfmt
+        run: cargo fmt --all --check
+
+      - name: clippy (default features)
+        run: cargo clippy --workspace --all-targets --locked
+
+      - name: clippy (all features)
+        run: cargo clippy --workspace --all-targets --all-features --locked
+
+      - name: Tests
+        run: cargo test --workspace --locked
+
+      - name: UniFFI bindings are up to date
+        run: |
+          ./dev.sh rust-router bindings
+          if ! git diff --exit-code -- apps/ridi-mobile/modules/ridi-router; then
+            echo "::error::Committed UniFFI bindings are stale. Run ./dev.sh rust-router bindings and commit the result."
+            exit 1
+          fi
+
+  viewer-ui:
+    needs: changes
+    if: needs.changes.outputs.viewer-ui == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: crates/ridi-router-cli/src/debug/rmdf_viewer/ui
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Lint
+        run: bun run lint
+      - name: Typecheck and build
+        run: bun run build
+
+  mobile:
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/ridi-mobile
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/ridi-mobile/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      # Gitignored; Expo writes it on `expo start`. Declares the asset/CSS module types.
+      - name: Generate expo-env.d.ts
+        run: echo '/// <reference types="expo/types" />' > expo-env.d.ts
+
+      - name: Typecheck
+        run: pnpm exec tsc --noEmit
+
+      - name: Lint
+        run: pnpm lint
+
+      # Resolves app.json and the config plugins the same way `expo prebuild` does in the release.
+      - name: Expo config
+        env:
+          CI: '1'
+        run: pnpm exec expo config --type public > /dev/null
+
+  landing:
+    needs: changes
+    if: needs.changes.outputs.landing == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/landing
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: apps/landing/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: astro check and build
+        run: pnpm build
+
+      - name: Validate Cloudflare deploy (dry run)
+        run: pnpm exec wrangler deploy --dry-run
+
+  workflows:
+    needs: changes
+    if: needs.changes.outputs.workflows == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: actionlint
+        run: |
+          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7
+          ./actionlint -color
+
+  build:
+    # Required status check. Fails if any job failed or was cancelled; skipped jobs are fine.
+    needs: [changes, rust, viewer-ui, mobile, landing, workflows]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: All checks passed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if echo "$RESULTS" | jq -e 'any(.[]; .result != "success" and .result != "skipped")' > /dev/null; then
+            echo "::error::A required CI job failed or was cancelled."
+            exit 1
+          fi
