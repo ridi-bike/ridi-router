@@ -8,8 +8,21 @@ on:
         required: false
         default: ''
 
+# Manual release: bumps the version, builds the Linux CLI, the rmdf-viewer CLI and
+# the Android APK, creates the GitHub release (with the APK attached) and uploads
+# the APK to the R2 bucket behind https://maps.ridi.bike/builds/:
+#
+#   builds/ridi-<version>.apk   e.g. ridi-v1.2.3.apk, one per release
+#   builds/ridi-latest.apk      newest release
+#   builds/latest.json          {version, sha, url, versionCode}
+#
+# Secrets: GH_TOKEN (PAT that may push to main past the ruleset),
+#          R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY.
+
 env:
   CARGO_TERM_COLOR: always
+  R2_BUCKET: ridi-maps
+  R2_PUBLIC_BASE_URL: https://maps.ridi.bike/builds
 
 jobs:
   prepare-version:
@@ -53,6 +66,18 @@ jobs:
           sed -i "s/^version = .*/version = \"$VERSION_CLEAN\"/" Cargo.toml
           cargo update --workspace
 
+      - name: Update mobile app version
+        run: |
+          VERSION="${{ steps.version.outputs.next }}"
+          VERSION_CLEAN="${VERSION#v}"
+          IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION_CLEAN"
+          # Android versionCode must increase monotonically: MMmmmppp
+          VERSION_CODE=$(( MAJOR * 1000000 + MINOR * 1000 + PATCH ))
+          jq --arg v "$VERSION_CLEAN" --argjson code "$VERSION_CODE" \
+            '.expo.version = $v | .expo.android.versionCode = $code' \
+            apps/ridi-mobile/app.json > app.json.tmp
+          mv app.json.tmp apps/ridi-mobile/app.json
+
       - name: Generate Release Notes
         run: |
           git log $(git describe --tags --abbrev=0 2>/dev/null || echo HEAD^)..HEAD --pretty=format:"* %s" > RELEASE_NOTES.md
@@ -61,7 +86,7 @@ jobs:
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
-          git add Cargo.toml Cargo.lock
+          git add Cargo.toml Cargo.lock apps/ridi-mobile/app.json
           git diff --staged --quiet || git commit -m "chore: bump version to ${{ steps.version.outputs.next }}"
           git push origin main
 
@@ -267,8 +292,97 @@ jobs:
           name: binary-${{ env.NAME }}
           path: dist/*.zip
 
+  build-android:
+    needs: prepare-version
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      APK: ridi-${{ needs.prepare-version.outputs.next_version }}.apk
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare-version.outputs.bump-commit-sha }}
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: android
+
+      - name: Generate UniFFI bindings
+        run: ./dev.sh rust-router bindings
+
+      - name: Build Rust router for Android
+        run: ./dev.sh rust-router android
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Get pnpm store path
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: ${{ runner.os }}-pnpm-mobile-${{ hashFiles('apps/ridi-mobile/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-mobile-
+
+      - name: Install JS dependencies
+        working-directory: apps/ridi-mobile
+        run: pnpm install --frozen-lockfile
+
+      - name: Expo prebuild (android)
+        working-directory: apps/ridi-mobile
+        env:
+          CI: '1'
+        run: pnpm exec expo prebuild --platform android --no-install
+
+      - name: Build release APK
+        working-directory: apps/ridi-mobile/android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Collect APK
+        run: |
+          mkdir -p dist
+          cp apps/ridi-mobile/android/app/build/outputs/apk/release/app-release.apk "dist/$APK"
+          ls -la dist
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: dist/${{ env.APK }}
+
   create-release:
-    needs: [prepare-version, build, build-rmdf-viewer]
+    needs: [prepare-version, build, build-rmdf-viewer, build-android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -282,6 +396,7 @@ jobs:
         run: |
           mkdir release_files
           cp artifacts/binary-*/ridi-router-cli-* release_files/
+          cp artifacts/android-apk/*.apk release_files/
           cp artifacts/RELEASE_NOTES/RELEASE_NOTES.md .
 
       - name: Create Release
@@ -296,3 +411,52 @@ jobs:
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GH_TOKEN }}
+
+  publish-android-r2:
+    needs: [prepare-version, create-release]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.prepare-version.outputs.next_version }}
+      SHA: ${{ needs.prepare-version.outputs.bump-commit-sha }}
+      APK: ridi-${{ needs.prepare-version.outputs.next_version }}.apk
+    steps:
+      - name: Download APK
+        uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: dist
+
+      - name: Upload to R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+        run: |
+          set -euo pipefail
+          APK_TYPE=application/vnd.android.package-archive
+          VERSION_CLEAN="${VERSION#v}"
+          IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION_CLEAN"
+          VERSION_CODE=$(( MAJOR * 1000000 + MINOR * 1000 + PATCH ))
+
+          aws s3 cp "dist/$APK" "s3://$R2_BUCKET/builds/$APK" \
+            --endpoint-url "$R2_ENDPOINT" --content-type "$APK_TYPE" \
+            --cache-control "public, max-age=31536000, immutable"
+
+          aws s3 cp "dist/$APK" "s3://$R2_BUCKET/builds/ridi-latest.apk" \
+            --endpoint-url "$R2_ENDPOINT" --content-type "$APK_TYPE" \
+            --cache-control "no-cache"
+
+          jq -n --arg version "$VERSION" --arg sha "$SHA" \
+            --arg url "$R2_PUBLIC_BASE_URL/$APK" --argjson versionCode "$VERSION_CODE" \
+            '{version: $version, sha: $sha, url: $url, versionCode: $versionCode}' > dist/latest.json
+          aws s3 cp dist/latest.json "s3://$R2_BUCKET/builds/latest.json" \
+            --endpoint-url "$R2_ENDPOINT" --content-type application/json \
+            --cache-control "no-cache"
+
+          {
+            echo "### Android APK published"
+            echo ""
+            echo "- $R2_PUBLIC_BASE_URL/$APK"
+            echo "- $R2_PUBLIC_BASE_URL/ridi-latest.apk"
+          } >> "$GITHUB_STEP_SUMMARY"
