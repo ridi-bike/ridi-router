@@ -19,6 +19,9 @@ on:
 # Secrets: GH_TOKEN (PAT that may push to main past the ruleset),
 #          R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY.
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
   R2_BUCKET: ridi-maps
@@ -442,6 +445,17 @@ jobs:
           aws s3 cp "dist/$APK" "s3://$R2_BUCKET/builds/$APK" \
             --endpoint-url "$R2_ENDPOINT" --content-type "$APK_TYPE" \
             --cache-control "public, max-age=31536000, immutable"
+
+          # Never move the latest pointers backwards (e.g. re-running an older release).
+          CURRENT_CODE=0
+          if aws s3 cp "s3://$R2_BUCKET/builds/latest.json" current-latest.json \
+               --endpoint-url "$R2_ENDPOINT" 2>/dev/null; then
+            CURRENT_CODE=$(jq -r '.versionCode // 0' current-latest.json)
+          fi
+          if (( VERSION_CODE < CURRENT_CODE )); then
+            echo "latest.json has versionCode $CURRENT_CODE > $VERSION_CODE; leaving latest pointers alone"
+            exit 0
+          fi
 
           aws s3 cp "dist/$APK" "s3://$R2_BUCKET/builds/ridi-latest.apk" \
             --endpoint-url "$R2_ENDPOINT" --content-type "$APK_TYPE" \
